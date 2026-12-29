@@ -1,28 +1,27 @@
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO.Compression;
-using PawPointer.Gfx;
-using D = System.Drawing;
 namespace PawPointer;
 
 /// 用 3D 模型預先拍好的動作圖。圖留在程式檔裡，需要哪一格才解開哪一格，只保留目前這格，所以幾乎不佔記憶體。
 /// 檔案由 Wolf3D/sprites.sh 產生；每格 200x200 畫布，面向左邊。
 public sealed unsafe class Sprites
 {
-    static readonly Dictionary<string, Sprites> loaded = [];
-    public static Sprites Get(string id) => loaded.TryGetValue(id, out var s) ? s : loaded[id] = new(id);
+    static Sprites? wolf;
+    public static Sprites Wolf => wolf ??= new("wolf");
 
-    const int Size = 224, Kinds = 11;
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink } // 檔案裡的順序
-    readonly Stream file;
+    public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
+    const int Kinds = 16;
+    public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run } // 檔案裡的順序
+    readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
-    readonly D.Bitmap image = new(Size, Size, PixelFormat.Format32bppPArgb);
-    readonly byte[] row = new byte[5 * Size];
+    readonly byte[] row = new byte[5 * Size], head = new byte[8];
     int current = -1; bool edged;
 
     Sprites(string id)
     {
-        file = typeof(Sprites).Assembly.GetManifestResourceStream(id + ".sprites") ?? throw new FileNotFoundException(id);
+        var all = typeof(Sprites).Assembly.GetManifestResourceStream(id + ".sprites") ?? throw new FileNotFoundException(id);
+        file = FromDisk(all, out start) ?? all;
+        file.Position = start;
         using var r = new BinaryReader(file, System.Text.Encoding.UTF8, true);
         int n = r.ReadInt32(); first = new int[Kinds]; count = new int[Kinds]; dirs = new int[Kinds];
         for (int i = 0; i < Kinds; i++) { first[i] = r.ReadInt32(); count[i] = r.ReadInt32(); dirs[i] = r.ReadInt32(); }
@@ -30,57 +29,84 @@ public sealed unsafe class Sprites
         for (int i = 0; i < offset.Length; i++) offset[i] = r.ReadInt32();
     }
 
+    /// 內嵌的圖會隨程式載入記憶體，用過的部分會一直佔著；改成直接讀程式檔，十幾 MB 的圖就不佔記憶體
+    static Stream? FromDisk(Stream all, out long at)
+    {
+        at = 0;
+        if (all is not UnmanagedMemoryStream u) return null;
+        byte* p = u.PositionPointer, m = (byte*)Native.GetModuleHandle(null), pe = m + *(int*)(m + 0x3C), sec = pe + 24 + *(ushort*)(pe + 20);
+        long rva = p - m;
+        for (int i = 0; i < *(ushort*)(pe + 6); i++, sec += 40)
+        {
+            uint size = *(uint*)(sec + 16), va = *(uint*)(sec + 12);
+            if (rva < va || rva + all.Length > (long)va + size) continue;
+            at = rva - va + *(uint*)(sec + 20);
+            var f = new FileStream(typeof(Sprites).Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            f.Position = at; // 核對開頭，不符就退回原本的讀法
+            for (int k = 0; k < 64; k++) if (f.ReadByte() != p[k]) { f.Dispose(); at = 0; return null; }
+            return f;
+        }
+        return null;
+    }
+    public bool OnDisk => file is FileStream;
+
+    /// 拍地的影格：抬手 0-1、舉高 2-3、拍下 4-5、壓在地上 6、收回 7-9
+    static readonly double[] beats = [.02, .04, .06, .1, .115, Brain.Contact, .22, .28, .34];
+    public static int SlapFrame(Pose s)
+    {
+        if (s.Act == Act.Hold) return 6;
+        int i = 0; while (i < beats.Length && s.Amount * Brain.SlapTime >= beats[i] - 1e-6) i++;
+        return i;
+    }
+
     /// 這個姿勢該用哪一格
     public int Frame(Pose s)
     {
         bool slap = s.Act is Act.Swat or Act.Hold;
-        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => Set.Walk, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, _ => Set.Sit };
+        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, _ => Set.Sit };
         int act = (int)set, n = count[act];
         double turn = Math.Max(0, Math.Min(1, s.Turn / Math.PI));
         double cycle = s.Act switch { Act.Walk => s.Phase / (2 * Math.PI), Act.Roll => s.Angle / 360, Act.Dizzy => s.T * 1.3, _ => 0 };
         int i = (int)Math.Floor((cycle - Math.Floor(cycle)) * n) % n; // 循環動作
-        if (slap) i = PetArt.Stage(s);
-        if (s.Act is Act.Sit or Act.Stand)
+        if (slap) i = SlapFrame(s);
+        if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
+        else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)Set.SitDown; i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
+        else if (s.Act is Act.Sit or Act.Stand)
         {
             i = Swing(Math.Sin(s.T * 1.8), n);
-            if (i == n / 2 && Math.Round(s.T * 1.8 / Math.PI) % 3 == 0) { act = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink); i = 0; } // 尾巴擺到中間時偶爾眨眼
+            if (i == n / 2 && Math.Round(s.T * 1.8 / Math.PI) % 3 == 2) { act = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink); i = 0; } // 尾巴擺到中間時偶爾眨眼
         }
         return first[act] + (int)Math.Round(turn * (dirs[act] - 1)) * count[act] + i;
     }
     static int Swing(double sin, int n) => (int)Math.Round((sin + 1) / 2 * (n - 1));
 
-    public void Draw(D.Graphics g, Pose pose, bool outline)
+    /// 備妥這個姿勢的圖；和上次同一格就不必再解
+    public void Prepare(Pose pose, bool outline)
     {
         int f = Frame(pose);
         if (f != current || outline != edged) { Load(f, outline); current = f; edged = outline; }
-        var old = g.InterpolationMode; g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-        using var t = g.Transform; float k = t.Elements[0];
-        g.DrawImage(image, new D.RectangleF(k < 0 ? -1 / k : 0, 0, 200, 200)); // GDI+ 左右翻轉時會偏一個像素，補回來
-        g.InterpolationMode = old;
     }
 
     /// 解開一格，並把白色外框墊在底下
     void Load(int f, bool outline)
     {
-        file.Position = offset[f];
-        int I16() => (short)(file.ReadByte() | file.ReadByte() << 8);
-        int x0 = I16(), y0 = I16(), w = I16(), h = I16();
+        for (int y = Y; y < Y + H; y++) Array.Clear(Pixels, (y + Pad) * Side + X + Pad, W);
+        file.Position = start + offset[f];
+        for (int got = 0; got < 8; ) got += file.Read(head, got, 8 - got);
+        X = head[0]; Y = head[2]; W = head[4]; H = head[6]; // 都小於 256
         using var z = new DeflateStream(file, CompressionMode.Decompress, true);
-        var d = image.LockBits(new D.Rectangle(0, 0, Size, Size), ImageLockMode.WriteOnly, PixelFormat.Format32bppPArgb);
-        for (int y = 0; y < Size; y++)
-        {
-            var p = (uint*)((byte*)d.Scan0 + y * d.Stride);
-            for (int x = 0; x < Size; x++) p[x] = 0;
-            if (y < y0 || y >= y0 + h) continue;
-            for (int got = 0, n; got < 5 * w; got += n) if ((n = z.Read(row, got, 5 * w - got)) == 0) throw new EndOfStreamException();
-            byte b = 0, g = 0, r = 0, a = 0, m = 0;
-            for (int x = 0; x < w; x++)
+        int w = W;
+        fixed (uint* all = Pixels) fixed (byte* s = row)
+            for (int y = 0; y < H; y++)
             {
-                b += row[x]; g += row[w + x]; r += row[2 * w + x]; a += row[3 * w + x]; m += row[4 * w + x];
-                uint e = outline ? (uint)(m * (255 - a) / 255) : 0;
-                p[x0 + x] = (a + e) << 24 | (r + e) << 16 | (g + e) << 8 | (b + e);
+                for (int got = 0, n; got < 5 * w; got += n) if ((n = z.Read(row, got, 5 * w - got)) == 0) throw new EndOfStreamException();
+                uint* p = all + (y + Y + Pad) * Side + X + Pad; uint b = 0, g = 0, r = 0, a = 0, m = 0;
+                for (int x = 0; x < w; x++)
+                {
+                    b = b + s[x] & 255; g = g + s[w + x] & 255; r = r + s[2 * w + x] & 255; a = a + s[3 * w + x] & 255; m = m + s[4 * w + x] & 255;
+                    uint e = outline && a < 255 ? m * (255 - a) / 255 : 0;
+                    p[x] = ((a << 24 | r << 16 | g << 8 | b) + e * 0x01010101);
+                }
             }
-        }
-        image.UnlockBits(d);
     }
 }

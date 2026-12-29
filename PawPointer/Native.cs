@@ -1,5 +1,3 @@
-using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 namespace PawPointer;
 
@@ -62,21 +60,29 @@ public static class Native
     [DllImport("user32")] static extern bool SetSystemCursor(nint cur, uint id);
     [DllImport("user32")] static extern bool SystemParametersInfo(uint a, uint b, nint c, uint d);
     [DllImport("user32")] static extern nint CreateIconIndirect(ref ICONINFO i);
-    [DllImport("user32")] static extern bool GetIconInfo(nint h, out ICONINFO i);
-    [DllImport("user32")] static extern bool DestroyIcon(nint h);
+    [DllImport("user32")] public static extern bool DestroyIcon(nint h);
+    [DllImport("user32")] public static extern bool DrawIconEx(nint dc, int x, int y, nint icon, int w, int h, uint step, nint brush, uint f);
+    [DllImport("gdi32")] static extern nint CreateBitmap(int w, int h, uint planes, uint bits, byte[] data);
+    [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(nint p, nint min, nint max);
+    [DllImport("kernel32")] static extern nint GetCurrentProcess();
+    /// 把啟動時用過、之後不再需要的記憶體還給系統
+    public static void Trim() { GC.Collect(); SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1); }
     [DllImport("gdi32")] public static extern bool DeleteObject(nint h);
 
     internal static void Reload() => SystemParametersInfo(0x57, 0, 0, 0); // SPI_SETCURSORS：從登錄檔重新載入
 
-    internal static void Apply(Bitmap bmp, uint id)
+    /// 由直接色(未乘透明度)的 BGRA 像素建立鼠標，熱點在正中央
+    internal static unsafe nint Cursor(uint[] px, int n)
     {
-        nint icon = bmp.GetHicon();
-        GetIconInfo(icon, out var ii);
-        ii.Icon = false; ii.X = bmp.Width / 2; ii.Y = bmp.Height / 2; // 熱點在正中央
+        var bi = new BITMAPINFO { Size = 40, W = n, H = -n, Planes = 1, Bits = 32 };
+        nint color = CreateDIBSection(0, ref bi, 0, out nint bits, 0, 0), mask = CreateBitmap(n, n, 1, 1, new byte[(n + 15) / 16 * 2 * n]);
+        for (int i = 0; i < px.Length; i++) ((uint*)bits)[i] = px[i];
+        var ii = new ICONINFO { X = n / 2, Y = n / 2, Mask = mask, Color = color };
         nint cur = CreateIconIndirect(ref ii);
-        DeleteObject(ii.Mask); DeleteObject(ii.Color); DestroyIcon(icon);
-        if (cur != 0) SetSystemCursor(cur, id); // 系統接手並負責釋放 cur
+        DeleteObject(mask); DeleteObject(color);
+        return cur;
     }
+    internal static void Apply(uint[] px, int n, uint id) { nint cur = Cursor(px, n); if (cur != 0) SetSystemCursor(cur, id); } // 系統接手並負責釋放 cur
 }
 
 public enum Marker { Paw, Dot, Original }
@@ -88,33 +94,41 @@ public static class SystemCursor
 
     public static void Restore() => Native.Reload();
 
-    public static void Apply(Marker m, Color color)
+    public static void Apply(Marker m)
     {
         Restore();
         if (m == Marker.Original) return;
         // 文字輸入與調整大小的鼠標保留原樣，因為它們的形狀本身就是提示
-        using var normal = Draw(m, color, 1);
-        using var hand = Draw(m, color, 1.35f);
-        Native.Apply(normal, Arrow); Native.Apply(normal, AppStarting); Native.Apply(normal, Wait);
-        Native.Apply(hand, Hand);
+        var normal = Draw(m, 1, out int n); var hand = Draw(m, 1.35, out _);
+        Native.Apply(normal, n, Arrow); Native.Apply(normal, n, AppStarting); Native.Apply(normal, n, Wait);
+        Native.Apply(hand, n, Hand);
     }
 
-    static Bitmap Draw(Marker m, Color color, float grow)
+    static readonly double[] dot = [0, 0, 4, 4], paw = [0, 2, 4.4, 3.6, -5.6, -2, 1.7, 2.2, -2, -5, 1.8, 2.4, 2, -5, 1.8, 2.4, 5.6, -2, 1.7, 2.2]; // 每個橢圓的中心與半徑
+
+    /// 每個像素取 6x6 個點，算出深色圖案與白邊各佔多少
+    public static uint[] Draw(Marker m, double grow, out int n)
     {
-        float s = Native.GetDpiForSystem() / 96f;
-        int n = (int)Math.Round(32 * s);
-        var b = new Bitmap(n, n, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        using var g = Graphics.FromImage(b);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TranslateTransform(n / 2f, n / 2f); g.ScaleTransform(s * grow, s * grow * .8f); // 壓扁一點，像印在地上
-        using var fill = new SolidBrush(color);
-        void O(Brush br, float x, float y, float rx, float ry, float e) => g.FillEllipse(br, x - rx - e, y - ry - e, 2 * (rx + e), 2 * (ry + e));
-        foreach (var (br, e) in new (Brush, float)[] { (Brushes.White, 1.6f), (fill, 0) })
+        double s = Native.GetDpiForSystem() / 96.0; n = (int)Math.Round(32 * s);
+        var e = m == Marker.Dot ? dot : paw; var px = new uint[n * n]; const int Q = 6;
+        for (int i = 0; i < px.Length; i++)
         {
-            if (m == Marker.Dot) { O(br, 0, 0, 4, 4, e); continue; }
-            O(br, 0, 2, 4.4f, 3.6f, e);
-            O(br, -5.6f, -2, 1.7f, 2.2f, e); O(br, -2, -5, 1.8f, 2.4f, e); O(br, 2, -5, 1.8f, 2.4f, e); O(br, 5.6f, -2, 1.7f, 2.2f, e);
+            int fill = 0, edge = 0;
+            for (int j = 0; j < Q * Q; j++)
+            {
+                double x = (i % n + (j % Q + .5) / Q - n / 2.0) / (s * grow), y = (i / n + (j / Q + .5) / Q - n / 2.0) / (s * grow * .8); // 壓扁一點，像印在地上
+                bool a = false, b = false;
+                for (int k = 0; k < e.Length; k += 4)
+                {
+                    double dx = x - e[k], dy = y - e[k + 1], rx = e[k + 2], ry = e[k + 3];
+                    a |= dx * dx / (rx * rx) + dy * dy / (ry * ry) < 1; rx += 1.6; ry += 1.6; b |= dx * dx / (rx * rx) + dy * dy / (ry * ry) < 1;
+                }
+                if (a) fill++; else if (b) edge++;
+            }
+            int all = fill + edge; if (all == 0) continue;
+            uint C(int ink) => (uint)((ink * fill + 255 * edge) / all);
+            px[i] = (uint)(255 * all / (Q * Q)) << 24 | C(0x1E) << 16 | C(0x34) << 8 | C(0x32);
         }
-        return b;
+        return px;
     }
 }

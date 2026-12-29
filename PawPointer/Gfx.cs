@@ -1,165 +1,118 @@
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.Globalization;
-using D = System.Drawing;
 namespace PawPointer.Gfx;
 
-// 薄薄一層 GDI+ 包裝。常駐程式只靠它畫圖，不必載入 WPF。
-
-public readonly record struct Color(byte A, byte R, byte G, byte B)
+/// 直接寫入像素的小畫布。常駐程式只靠它畫圖，不載入 GDI+ 或 WPF，又快又省記憶體。
+/// 座標一律以 200x200 為準；顏色為 0xRRGGBB，像素為已乘透明度的 BGRA。
+public sealed unsafe class Renderer
 {
-    public static Color FromRgb(byte r, byte g, byte b) => new(255, r, g, b);
-    public static Color FromArgb(byte a, byte r, byte g, byte b) => new(a, r, g, b);
-    public static Color Hex(string s) { int v = Convert.ToInt32(s.Substring(1), 16); return new(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v); }
-    public D.Color Gdi => D.Color.FromArgb(A, R, G, B);
-}
-public readonly record struct Point(double X, double Y);
-public readonly record struct Rect(double X, double Y, double W, double H);
-public readonly record struct Pen(Color Color, double Width);
+    uint* dst; int n; double k;
 
-/// 與 WPF 相同的慣例：A * B 代表先套用 A 再套用 B
-public readonly record struct Matrix(double A, double B, double C, double D, double E, double F)
-{
-    public static readonly Matrix Identity = new(1, 0, 0, 1, 0, 0);
-    public static Matrix operator *(Matrix m, Matrix n) => new(
-        m.A * n.A + m.B * n.C, m.A * n.B + m.B * n.D, m.C * n.A + m.D * n.C, m.C * n.B + m.D * n.D,
-        m.E * n.A + m.F * n.C + n.E, m.E * n.B + m.F * n.D + n.F);
-    public static Matrix Move(double x, double y) => new(1, 0, 0, 1, x, y);
-    public static Matrix Rotate(double deg, double x, double y)
+    public void Draw(uint* pixels, int size, Pose pose, bool outline, bool right = false, bool shadow = true)
     {
-        double r = deg * Math.PI / 180, c = Math.Cos(r), s = Math.Sin(r);
-        return new(c, s, -s, c, x - x * c + y * s, y - x * s - y * c);
-    }
-    public static Matrix Scale(double sx, double sy, double x, double y) => new(sx, 0, 0, sy, x - x * sx, y - y * sy);
-}
-
-public sealed class Geometry
-{
-    public readonly GraphicsPath Path = new();
-    // 這一張畫面用到的路徑，畫完立刻釋放，不等記憶體回收
-    static readonly List<Geometry> live = [];
-    Geometry() => live.Add(this);
-    public static void FreeAll() { foreach (var g in live) g.Path.Dispose(); live.Clear(); }
-
-    public static Geometry Ellipse(double x, double y, double rx, double ry)
-    {
-        var g = new Geometry(); g.Path.AddEllipse((float)(x - rx), (float)(y - ry), (float)(2 * rx), (float)(2 * ry)); return g;
-    }
-    public static Geometry Line(double x1, double y1, double x2, double y2)
-    {
-        var g = new Geometry(); g.Path.AddLine((float)x1, (float)y1, (float)x2, (float)y2); return g;
+        dst = pixels; n = size; k = size / 200.0;
+        for (int i = 0; i < n * n; i++) dst[i] = 0;
+        PetArt.Draw(this, pose, outline, right, shadow);
     }
 
-    /// 支援 M L C Q Z 與相對座標 l q
-    public static Geometry Parse(string s)
+    // 疊上一個純色像素，a 為 0..255
+    void Blend(int x, int y, uint rgb, double a)
     {
-        var g = new Geometry(); int i = 0; char cmd = 'M'; float x = 0, y = 0;
-        bool More() { while (i < s.Length && (s[i] == ' ' || s[i] == ',')) i++; return i < s.Length; }
-        float Num()
-        {
-            More(); int a = i;
-            if (s[i] == '-') i++;
-            while (i < s.Length && (char.IsDigit(s[i]) || s[i] == '.' || s[i] == 'E' || (s[i] == '-' && s[i - 1] == 'E'))) i++;
-            return float.Parse(s.Substring(a, i - a), NumberStyles.Float, CultureInfo.InvariantCulture);
-        }
-        while (More())
-        {
-            if (char.IsLetter(s[i])) cmd = s[i++];
-            float ox = char.IsLower(cmd) ? x : 0, oy = char.IsLower(cmd) ? y : 0;
-            switch (cmd)
+        uint al = (uint)(a + .5); if (al == 0) return;
+        uint lo = (rgb & 0xFF00FF) * al + 0x800080, g = (rgb >> 8 & 0xFF) * al + 0x80;
+        uint s = al << 24 | (lo + (lo >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF | (g + (g >> 8)) >> 8 << 8;
+        Over(dst + y * n + x, s);
+    }
+    static void Over(uint* d, uint s)
+    {
+        uint q = 255 - (s >> 24), v = *d;
+        if (q == 0 || v == 0) { *d = s; return; }
+        uint lo = (v & 0xFF00FF) * q + 0x800080, hi = (v >> 8 & 0xFF00FF) * q + 0x800080;
+        *d = s + ((lo + (lo >> 8 & 0xFF00FF)) >> 8 & 0xFF00FF | (hi + (hi >> 8 & 0xFF00FF)) & 0xFF00FF00);
+    }
+    int Low(double v) => Math.Max(0, (int)Math.Floor(v * k)); int High(double v) => Math.Min(n - 1, (int)Math.Ceiling(v * k));
+
+    /// 地上的影子：中間深、邊緣淡
+    public void Ground(double cx, double cy, double rx, double ry, uint rgb, double alpha)
+    {
+        for (int y = Low(cy - ry); y <= High(cy + ry); y++)
+            for (int x = Low(cx - rx); x <= High(cx + rx); x++)
             {
-                case 'Z': g.Path.CloseFigure(); break;
-                case 'M': g.Path.StartFigure(); x = Num(); y = Num(); cmd = 'L'; break;
-                case 'L': case 'l': { float a = ox + Num(), b = oy + Num(); g.Path.AddLine(x, y, a, b); x = a; y = b; break; }
-                case 'Q': case 'q':
+                double dx = ((x + .5) / k - cx) / rx, dy = ((y + .5) / k - cy) / ry, d = dx * dx + dy * dy;
+                if (d < 1) Blend(x, y, rgb, alpha * (1 - Math.Sqrt(d)));
+            }
+    }
+
+    /// 圓頭線條；p 為 x,y 交錯的頂點。fill 時填滿封閉的多邊形
+    public void Lines(double* p, int count, double width, uint rgb, double alpha, bool closed = false, bool fill = false)
+    {
+        double l = 1e9, t = 1e9, r = -1e9, b = -1e9, half = fill ? 0 : width / 2;
+        for (int i = 0; i < count; i++) { l = Math.Min(l, p[2 * i]); r = Math.Max(r, p[2 * i]); t = Math.Min(t, p[2 * i + 1]); b = Math.Max(b, p[2 * i + 1]); }
+        double pad = half + 1 / k;
+        for (int y = Low(t - pad); y <= High(b + pad); y++)
+            for (int x = Low(l - pad); x <= High(r + pad); x++)
+            {
+                double px = (x + .5) / k, py = (y + .5) / k, near = 1e18; bool inside = false;
+                for (int i = closed ? 0 : 1, j = closed ? count - 1 : 0; i < count; j = i++)
                 {
-                    float a = ox + Num(), b = oy + Num(), c = ox + Num(), d = oy + Num();
-                    g.Path.AddBezier(x, y, x + (a - x) * 2 / 3, y + (b - y) * 2 / 3, c + (a - c) * 2 / 3, d + (b - d) * 2 / 3, c, d); x = c; y = d; break;
+                    double ax = p[2 * j], ay = p[2 * j + 1], ex = p[2 * i] - ax, ey = p[2 * i + 1] - ay, qx = px - ax, qy = py - ay;
+                    double h = Math.Max(0, Math.Min(1, (qx * ex + qy * ey) / (ex * ex + ey * ey))), dx = qx - ex * h, dy = qy - ey * h;
+                    near = Math.Min(near, dx * dx + dy * dy);
+                    if (ay > py != ay + ey > py && qx < ex * qy / ey) inside = !inside;
                 }
-                case 'C': { float a = Num(), b = Num(), c = Num(), d = Num(), e = Num(), f = Num(); g.Path.AddBezier(x, y, a, b, c, d, e, f); x = e; y = f; break; }
-                default: throw new FormatException(s);
+                double d = Math.Sqrt(near); if (fill && inside) d = -d;
+                double cover = (half - d) * k + .5;
+                if (cover > 0) Blend(x, y, rgb, alpha * Math.Min(1, cover));
             }
-        }
-        return g;
     }
-}
 
-public sealed class DrawingContext(D.Graphics g)
-{
-    readonly Stack<Matrix> stack = new();
-    Matrix m = Matrix.Identity;
-    static readonly ColorBlend shade = new()
+    /// 畫出動作圖：先繞 (ax,ay) 旋轉與上下縮放，再視需要左右翻轉
+    public void Sprite(Sprites art, Pose pose, bool outline, bool flip, double deg, double sy, double ax, double ay)
     {
-        Colors = [D.Color.FromArgb(46, 255, 255, 255), D.Color.FromArgb(0, 148, 138, 153), D.Color.FromArgb(38, 40, 20, 50)],
-        Positions = [0, .45f, 1],
-    };
-
-    void Use(Matrix n) { m = n; using var t = new D.Drawing2D.Matrix((float)n.A, (float)n.B, (float)n.C, (float)n.D, (float)n.E, (float)n.F); g.Transform = t; }
-    public void Push(Matrix t) { stack.Push(m); Use(t * m); }
-    public void Pop() => Use(stack.Pop());
-    public void Clip(Geometry p) => g.SetClip(p.Path);
-    public void Sprite(Sprites s, Pose pose, bool outline) => s.Draw(g, pose, outline);
-    public void Unclip() => g.ResetClip();
-
-    public void Fill(Color c, Geometry p) { using var b = new D.SolidBrush(c.Gdi); g.FillPath(b, p.Path); }
-    public void Stroke(Pen pen, Geometry p)
-    {
-        using var q = new D.Pen(pen.Color.Gdi, (float)pen.Width) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
-        g.DrawPath(q, p.Path);
-    }
-    public void Ellipse(Color c, Point p, double rx, double ry) { using var b = new D.SolidBrush(c.Gdi); g.FillEllipse(b, (float)(p.X - rx), (float)(p.Y - ry), (float)(2 * rx), (float)(2 * ry)); }
-    public void Box(Color c, Rect r) { using var b = new D.SolidBrush(c.Gdi); g.FillRectangle(b, (float)r.X, (float)r.Y, (float)r.W, (float)r.H); }
-
-    /// 上亮下暗的立體感
-    public void Shade(Geometry p)
-    {
-        var r = p.Path.GetBounds(); r.Inflate(1, 1);
-        using var b = new LinearGradientBrush(r, D.Color.White, D.Color.White, 90f) { InterpolationColors = shade };
-        g.FillPath(b, p.Path);
-    }
-    public void Ground(double x, double y, double rx, double ry)
-    {
-        using var p = new GraphicsPath(); p.AddEllipse((float)(x - rx), (float)(y - ry), (float)(2 * rx), (float)(2 * ry));
-        using var b = new PathGradientBrush(p) { CenterColor = D.Color.FromArgb(70, 30, 25, 45), SurroundColors = [D.Color.FromArgb(0, 30, 25, 45)] };
-        g.FillPath(b, p);
-    }
-}
-
-/// 以兩倍大小繪製再縮小，讓剪裁邊緣也平滑
-public sealed unsafe class Renderer : IDisposable
-{
-    D.Bitmap? big; D.Graphics? g;
-
-    public void Draw(uint* dst, int n, Pet pet, Pose pose, bool outline, bool right = false, bool shadow = true)
-    {
-        if (big == null || big.Width != 2 * n)
+        art.Prepare(pose, outline);
+        double c = Math.Cos(deg * Math.PI / 180), s = Math.Sin(deg * Math.PI / 180), q = Sprites.Size / 200.0;
+        // 圖在畫布上的範圍
+        double l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+        for (int i = 0; i < 4; i++)
         {
-            Dispose();
-            big = new D.Bitmap(2 * n, 2 * n, PixelFormat.Format32bppPArgb);
-            g = D.Graphics.FromImage(big);
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.Half;
+            double x = (art.X + (i & 1) * art.W) / q - ax, y = ((art.Y + (i >> 1) * art.H) / q - ay) * sy, u = ax + x * c - y * s, v = ay + x * s + y * c;
+            if (flip) u = 200 - u;
+            l = Math.Min(l, u); r = Math.Max(r, u); t = Math.Min(t, v); b = Math.Max(b, v);
         }
-        g!.Clear(D.Color.Transparent);
-        var dc = new DrawingContext(g);
-        double k = n / 100.0;
-        dc.Push(new Matrix(k, 0, 0, k, 0, 0));
-        PetArt.Draw(dc, pet, pose, outline, right, shadow);
-        dc.Pop();
-        Geometry.FreeAll();
-
-        var d = big.LockBits(new D.Rectangle(0, 0, 2 * n, 2 * n), ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
-        for (int y = 0; y < n; y++)
-        {
-            uint* a = (uint*)((byte*)d.Scan0 + 2 * y * d.Stride), b = (uint*)((byte*)a + d.Stride);
-            for (int x = 0; x < n; x++, a += 2, b += 2)
+        int x0 = Math.Max(0, Low(l) - 1), x1 = Math.Min(n - 1, High(r)), y0 = Math.Max(0, Low(t) - 1), y1 = Math.Min(n - 1, High(b));
+        // 反推每個像素在原圖的位置(16.16 定點數)；縮小時每個像素取 2x2 個點平均
+        double f = flip ? -1 : 1, one = 65536 * q / k; bool two = one > 65536 * 1.25;
+        int ux = (int)(one * c * f), vx = (int)(-one * s * f / sy), uy = (int)(one * s), vy = (int)(one * c / sy);
+        fixed (uint* src = art.Pixels)
+            for (int y = y0; y <= y1; y++)
             {
-                const uint k2 = 0x00FF00FF;
-                uint lo = (a[0] & k2) + (a[1] & k2) + (b[0] & k2) + (b[1] & k2) + 0x00020002;
-                uint hi = (a[0] >> 8 & k2) + (a[1] >> 8 & k2) + (b[0] >> 8 & k2) + (b[1] >> 8 & k2) + 0x00020002;
-                *dst++ = lo >> 2 & k2 | (hi >> 2 & k2) << 8;
+                double px = (x0 + .5) / k, py = (y + .5) / k - ay; px = (flip ? 200 - px : px) - ax;
+                int u = (int)(((ax + px * c + py * s) * q - .5 + Sprites.Pad) * 65536), v = (int)(((ay + (py * c - px * s) / sy) * q - .5 + Sprites.Pad) * 65536);
+                uint* d = dst + y * n + x0;
+                for (int x = x0; x <= x1; x++, d++, u += ux, v += vx)
+                {
+                    uint o;
+                    if (two)
+                    {
+                        uint lo = 0x00020002, hi = 0x00020002;
+                        int du = (ux + uy) >> 2, dv = (vx + vy) >> 2, eu = (ux - uy) >> 2, ev = (vx - vy) >> 2;
+                        Tap(src, u - du, v - dv, ref lo, ref hi); Tap(src, u + eu, v + ev, ref lo, ref hi); Tap(src, u - eu, v - ev, ref lo, ref hi); Tap(src, u + du, v + dv, ref lo, ref hi);
+                        o = lo >> 2 & 0xFF00FF | (hi >> 2 & 0xFF00FF) << 8;
+                    }
+                    else { uint lo = 0, hi = 0; Tap(src, u, v, ref lo, ref hi); o = lo | hi << 8; }
+                    if (o != 0) Over(d, o);
+                }
             }
-        }
-        big.UnlockBits(d);
     }
-    public void Dispose() { g?.Dispose(); big?.Dispose(); g = null; big = null; }
+
+    // 雙線性取樣，把紅藍、綠與透明度分兩組累加
+    static void Tap(uint* src, int u, int v, ref uint lo, ref uint hi)
+    {
+        const int Side = Sprites.Side;
+        if ((uint)(u >> 16) >= Side - 1 || (uint)(v >> 16) >= Side - 1) return;
+        uint* p = src + (v >> 16) * Side + (u >> 16);
+        uint a = p[0], b = p[1], c = p[Side], d = p[Side + 1];
+        if (a == b && c == d && a == c) { lo += a & 0xFF00FF; hi += a >> 8 & 0xFF00FF; return; } // 空白與同色區
+        uint fx = (uint)(u >> 8 & 255), fy = (uint)(v >> 8 & 255), w3 = fx * fy >> 8, w1 = fx - w3, w2 = fy - w3, w0 = 256 - fx - fy + w3;
+        lo += (((a & 0xFF00FF) * w0 + (b & 0xFF00FF) * w1 + (c & 0xFF00FF) * w2 + (d & 0xFF00FF) * w3) >> 8) & 0xFF00FF;
+        hi += (((a >> 8 & 0xFF00FF) * w0 + (b >> 8 & 0xFF00FF) * w1 + (c >> 8 & 0xFF00FF) * w2 + (d >> 8 & 0xFF00FF) * w3) >> 8) & 0xFF00FF;
+    }
 }

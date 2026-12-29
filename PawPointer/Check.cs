@@ -22,28 +22,47 @@ static class Check
         void Go(double sec, Action<int>? each = null) { for (int i = 0; i < sec * 60; i++) { each?.Invoke(i); b.Step(dt, mx, my, 90, 0, 0, 1920, 1080); } }
         void New() { b = new(); mx = my = 500; Go(1); }
 
-        New(); Is("停下來站在點後面", b.Act == Act.Stand, b.Act); Go(5); Is("過一會兒坐下", b.Act == Act.Sit, b.Act); New();
+        New(); Is("停下來站在點後面", b.Act == Act.Stand, b.Act); Go(7); Is("過一會兒坐下", b.Act == Act.Sit, b.Act); New();
         Go(.4, _ => mx += 12); Is("移動時走路並面向右", b.Act == Act.Walk && b.FaceRight, b.Act);
         Go(.4, _ => mx -= 12); Is("往左走面向左", b.Act == Act.Walk && !b.FaceRight, b.Act);
         foreach (var (name, k) in new[] { ("左鍵左掌", 0), ("右鍵右掌", 1), ("中鍵雙掌", 2) })
         {
-            New(); b.Down(mx, my, k); var seen = new List<int>(); bool lines = false; Go(.2, i => { if (i == 4) b.Up(k); int g = PetArt.Stage(b.Pose); if (seen.Count == 0 || seen[seen.Count - 1] != g) seen.Add(g); lines |= b.Pose.Hit > 0; });
-            Is($"{name}：抬手、舉高、拍地、冒短線", b.Act == Act.Swat && b.Pose.Paw == k && string.Join("", seen) is "012" or "12" && lines, string.Join(">", seen)); Go(1); Is($"{name}拍完站好", b.Act == Act.Stand, b.Act);
+            New(); b.Down(mx, my, k); var seen = new List<int>(); bool lines = false; Go(.38, i => { if (i == 4) b.Up(k); int g = Sprites.SlapFrame(b.Pose); if (seen.Count == 0 || seen[seen.Count - 1] != g) seen.Add(g); lines |= b.Pose.Hit > 0; });
+            Is($"{name}：抬手、舉高、拍地、冒短線", b.Act == Act.Swat && b.Pose.Paw == k && seen.Count >= 8 && seen[seen.Count - 1] == 9 && lines, string.Join(">", seen)); Go(1); Is($"{name}拍完站好", b.Act == Act.Stand, b.Act);
         }
-        New(); b.Down(mx, my, 0); Go(1); Is("按住時手掌壓著點", b.Act == Act.Swat && PetArt.Stage(b.Pose) == 2, b.Pose.Amount); b.Up(0); Go(.5); Is("放開後收手", b.Act == Act.Stand, b.Act);
-        New(); b.Wheel(-120); Go(.1); Is("滾輪翻滾", b.Act == Act.Roll, b.Act);
+        New(); b.Down(mx, my, 0); Go(1); Is("按住時手掌壓著點", b.Act == Act.Swat && Sprites.SlapFrame(b.Pose) == 6, b.Pose.Amount); b.Up(0); Go(.5); Is("放開後收手", b.Act == Act.Stand, b.Act);
+        New(); b.Wheel(-120); Go(.1); Is("滾輪往下翻滾", b.Act == Act.Roll && b.Pose.Angle > 0, b.Pose.Angle); New(); b.Wheel(120); Go(.1); Is("滾輪往上反方向翻滾", b.Pose.Angle < 0, b.Pose.Angle);
+        New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = Sprites.Wolf.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count == 5 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
         New(); b.Down(mx, my, 0); Go(.3, _ => mx += 4); Is("拖曳時掌壓著點跟著走", b.Act == Act.Hold, b.Act); b.Up(0); Go(1); Is("放開恢復", b.Act == Act.Stand, b.Act);
         New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
-        New(); Go(16); Is("久沒動睡著", b.Act == Act.Sleep, b.Act); Go(.1, _ => mx += 10); Is("動了會醒", b.Act == Act.Walk, b.Act);
+        New(); var nap = new List<int>(); Act before = b.Act; int jump = 0;
+        void Watch(int _) { if (b.Pose.Lie >= 0) { int f = Sprites.Wolf.Frame(b.Pose); if (nap.Count > 0 && Math.Abs(f - nap[nap.Count - 1]) > 1) jump++; if (nap.Count == 0 || nap[nap.Count - 1] != f) nap.Add(f); } }
+        Go(20, Watch); Is("久沒動就躺下睡著，14 格依序播完", b.Act == Act.Sleep && b.Pose.Lie < 0 && nap.Count == 14 && jump == 0, $"{b.Act} {nap.Count}格");
+        nap.Clear(); double bedX = b.X; Go(.2, i => { mx += 10; Watch(i); }); Is("被叫醒先爬起來，還沒移動", Math.Abs(b.X - bedX) < 1 && nap.Count >= 6 && jump <= 1, $"{b.X - bedX:0.0} {nap.Count}格"); Go(.4, i => { mx += 10; Watch(i); }); Is("爬起來後追上去", b.Act == Act.Walk && b.X - bedX > 20 && b.Pose.Lie < 0, b.Act);
+        New(); Go(20); b.Down(mx, my, 0); Go(.1); Is("睡著時點擊會立刻拍地", b.Act == Act.Swat, b.Act);
         // 全方位：從四面八方拉走鼠標，動物都從後面追上來、面向正確，並停在來的那一側
         foreach (var (name, vx, vy) in new[] { ("右", 1, 0), ("左", -1, 0), ("下", 0, 1), ("上", 0, -1), ("右下", 1, 1), ("左上", -1, -1) })
         {
             b = new(); mx = 900; my = 500; Go(1); Go(.5, _ => { mx += vx * 11; my += vy * 11; });
             bool walk = b.Act == Act.Walk, faces = (vx == 0 || b.FaceRight == vx > 0) && (vy <= 0 || b.Turn < 1.4) && (vy >= 0 || b.Turn > 1.75);
-            Go(1.5); var q = b.Pose; double sx = (q.DotX - 100) / 200, sy = ((q.DotY - 100) / 200 - .265) / Brain.Flat, d = Math.Sqrt(sx * sx + sy * sy);
+            Go(1.5); var q = b.Pose; double sx = (q.DotX - 100) / 200, sy = ((q.DotY - 100) / 200 - Brain.Floor) / Brain.Flat, d = Math.Sqrt(sx * sx + sy * sy);
             Is($"往{name}追：方向對，停下時點在前掌、不擋住點", walk && faces && Math.Abs(d - .21) < .05 && b.Turn < 1.95 && b.Act == Act.Stand, $"{b.Act} 面向{b.Turn:0.00} 距離{d:0.00}");
         }
         foreach (int hz in new[] { 30, 144 }) { New(); for (int i = 0; i < hz * 4; i++) { if (i < hz) { mx += 700.0 / hz; my -= 300.0 / hz; } b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); } double hx = b.X, hy = b.Y; int acts = 0; for (int i = 0; i < hz * 3; i++) { b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); if (b.Act == Act.Walk) acts++; } Is($"{hz}Hz 停下後完全不抖", acts == 0 && Math.Abs(b.X - hx) + Math.Abs(b.Y - hy) < .5, acts); }
+        foreach (int hz in new[] { 30, 60, 144 }) // 走 → 加速 → 跑 → 減速 → 站定，依序經過每一段，不會來回跳
+        {
+            b = new(); mx = 300; my = 500; for (int i = 0; i < hz; i++) b.Step(1.0 / hz, mx, my, 90, 0, 0, 3000, 1080);
+            var gaits = new List<int>(); double fastest = 0, x0 = b.X;
+            for (int i = 0; i < hz * 3; i++)
+            {
+                if (i < hz * 3 / 2) mx += 1500.0 / hz;
+                b.Step(1.0 / hz, mx, my, 90, 0, 0, 3000, 1080); fastest = Math.Max(fastest, (b.X - x0) * hz); x0 = b.X;
+                int gait = b.Act != Act.Walk ? 4 : b.Pose.Run < .17 ? 0 : b.Pose.Run < .5 ? 1 : b.Pose.Run < .84 ? 2 : 3;
+                if (gaits.Count == 0 || gaits[gaits.Count - 1] != gait) gaits.Add(gait);
+            }
+            Is($"{hz}Hz 由走到跑再慢下來", string.Join("", gaits).TrimStart('4') is "0123210" + "4" && Math.Abs(mx - b.X) < 30, $"{string.Join(">", gaits)} 最快 {fastest:0} px/s");
+        }
+        New(); bool ran = false; Go(1.5, _ => { mx += 2; ran |= b.Running > 0; }); Is("鼠標慢慢移動時只用走的", !ran && b.Act == Act.Walk, b.Running);
         New(); double wasX = b.X, wasY = b.Y; Go(.5, i => mx += i % 2 == 0 ? 2 : -2); Is("鼠標小幅移動時不亂跑", Math.Abs(b.X - wasX) + Math.Abs(b.Y - wasY) < 6, $"{b.X - wasX:0.0}");
         bool inside = true; double near = 99; b = new(); mx = my = 500; Go(1);
         foreach (var (cx, cy) in new[] { (0, 0), (1919, 0), (1919, 1079), (0, 1079), (960, 0), (0, 540) })
@@ -63,14 +82,15 @@ static class Check
         Is("全螢幕持續隱藏時跟著隱藏", any);
         Is("鼠標出現就立刻回來", !Resident.ShouldHide(true, true, dt, ref hid));
 
+        Markers();
         Resident.BeginTest(); Resident.Loop(1);
         mouse_event(0x800, 0, 0, 0, IntPtr.Zero); // 滾動量為 0 的滾輪事件，對其他程式沒有作用
         bool rolled = false; for (int i = 0; i < 12; i++) { Resident.Loop(.03); rolled |= Resident.CurrentAct == Act.Roll; }
         Is("收得到真實滑鼠事件", rolled, Resident.CurrentAct);
         var me = Process.GetCurrentProcess(); var c0 = me.TotalProcessorTime; var sw = Stopwatch.StartNew();
         Resident.Loop(6); me.Refresh();
-        bool wpf = Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), x => x.GetName().Name is "PresentationCore" or "PresentationFramework" or "WindowsBase");
-        Is("常駐部分沒有載入 WPF", !wpf);
+        bool wpf = Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), x => x.GetName().Name is "PresentationCore" or "PresentationFramework" or "WindowsBase" or "System.Drawing");
+        Is("常駐部分沒有載入 WPF 與 GDI+", !wpf);
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
         Resident.EndTest();
         Sprite();
@@ -79,11 +99,48 @@ static class Check
         return failed;
     }
 
+    /// 用模擬的鼠標量效能，不受使用者當下有沒有動滑鼠影響
+    public static void Bench(string file)
+    {
+        var o = new StringWriter(); var me = Process.GetCurrentProcess();
+        Resident.BeginTest();
+        void Run(string name, double sec, Func<double, (int, int)> f)
+        {
+            Resident.Fake = f; Resident.Loop(1.5); me.Refresh(); var c = me.TotalProcessorTime; int d = Resident.Draws, l = Resident.Loops; var sw = Stopwatch.StartNew();
+            Resident.Loop(sec); me.Refresh(); double t = sw.Elapsed.TotalSeconds;
+            o.WriteLine($"{name}\tCPU {(me.TotalProcessorTime - c).TotalSeconds / t * 100:0.0}%\t迴圈 {(Resident.Loops - l) / t:0}/s\t重畫 {(Resident.Draws - d) / t:0}/s\t工作集 {me.WorkingSet64 / 1048576.0:0.0}\t私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB\t{Resident.CurrentAct}");
+        }
+        Run("繞圈走", 8, t => (600 + (int)(250 * Math.Cos(t * 1.5)), 450 + (int)(200 * Math.Sin(t * 1.5))));
+        Run("來回跑", 6, t => (900 + (int)(700 * Math.Sin(t * 2.2)), 500));
+        Run("站著", 3, t => (600, 450)); Resident.Loop(2); Run("坐著", 4, t => (600, 450)); Resident.Loop(7); Run("睡覺", 4, t => (600, 450));
+        Resident.EndTest();
+        const int n = 90; var r = new Gfx.Renderer(); var px = new uint[n * n];
+        unsafe { fixed (uint* p = px) for (int pass = 0; pass < 3; pass++) { var sw = Stopwatch.StartNew(); for (int i = 0; i < 1000; i++) r.Draw(p, n, new Pose(Act.Walk, i, pass == 1 ? 1 : i * .4), true); if (pass > 0) o.WriteLine($"{(pass == 1 ? "畫同一格" : "換格並畫")}\t{sw.Elapsed.TotalMilliseconds / 1000:0.000} ms"); } }
+        File.WriteAllText(file, o.ToString());
+    }
+
+    // 鼠標圖案：畫在灰底上確認中間是深色、外圈是白邊、四角透明(不會真的換掉鼠標)
+    static unsafe void Markers()
+    {
+        foreach (var m in new[] { Marker.Paw, Marker.Dot })
+        {
+            var px = SystemCursor.Draw(m, 1, out int n); nint cur = Native.Cursor(px, n), dc = Native.CreateCompatibleDC(0);
+            var bi = new Native.BITMAPINFO { Size = 40, W = n, H = -n, Planes = 1, Bits = 32 };
+            nint dib = Native.CreateDIBSection(dc, ref bi, 0, out nint bits, 0, 0), old = Native.SelectObject(dc, dib); uint* p = (uint*)bits;
+            for (int i = 0; i < n * n; i++) p[i] = 0x808080;
+            Native.DrawIconEx(dc, 0, 0, cur, n, n, 0, 0, 3);
+            int white = 0; for (int i = 0; i < n * n; i++) if ((p[i] & 0xFF) > 0xF0) white++;
+            uint mid = p[n / 2 * n + n / 2 + n] & 0xFFFFFF, corner = p[0] & 0xFFFFFF;
+            Is($"鼠標圖案 {m}：深色圖案、白邊、透明底", mid == 0x1E3432 && corner == 0x808080 && white > 10, $"{mid:X6} {corner:X6} 白{white}");
+            Native.SelectObject(dc, old); Native.DeleteObject(dib); Native.DeleteDC(dc); Native.DestroyIcon(cur);
+        }
+    }
+
     // 小狼的動作圖：每個動作都找得到圖、會動、轉向後左右相反、反覆繪製不漏記憶體
     static unsafe void Sprite()
     {
-        const int n = 90; var wolf = Pet.Find("wolf"); var art = Sprites.Get("wolf");
-        using var r = new Gfx.Renderer(); var px = new uint[n * n]; var back = new uint[n * n];
+        const int n = 90; var art = Sprites.Wolf; Is("圖從程式檔讀取，不佔記憶體", art.OnDisk);
+        var r = new Gfx.Renderer(); var px = new uint[n * n]; var back = new uint[n * n];
         var few = new List<string>(); var few2 = new List<string>(); int edge = 0;
         foreach (Act a in Enum.GetValues(typeof(Act)))
         {
@@ -92,22 +149,36 @@ static class Check
             {
                 var pose = new Pose(a, i * .08, i * .5, i / 99.0, i * 37 - 1500, i * .031 * 1.01, i % 3);
                 used.Add(art.Frame(pose));
-                fixed (uint* p = px) r.Draw(p, n, wolf, pose, true, false, false);
+                fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
                 int c = 0; for (int k = 0; k < px.Length; k++) if (px[k] >> 24 > 200) c++;
                 solid = Math.Min(solid, c);
-                if (a != Act.Dizzy && a != Act.Sleep) for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (!few2.Contains($"{a}{art.Frame(pose)}@{k}")) few2.Add($"{a}{art.Frame(pose)}@{k}"); break; }
+                if (a != Act.Dizzy) for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (!few2.Contains($"{a}{art.Frame(pose)}@{k}")) few2.Add($"{a}{art.Frame(pose)}@{k}"); break; }
             }
-            if (solid < 550 || used.Count < (a == Act.Sleep ? 1 : 4)) few.Add($"{a}:{used.Count}格/{solid}");
+            if (solid < 550 || used.Count < a switch { Act.Sleep => 13, Act.Hold => 12, _ => 16 }) few.Add($"{a}:{used.Count}格/{solid}");
         }
+        foreach (double run in new[] { .33, .67, 1 }) // 加速與跑步的每一格都要在畫布內
+            for (int i = 0; i < 13 * 16; i++)
+            {
+                var pose = new Pose(Act.Walk, 0, i % 16 / 16.0 * 2 * Math.PI + .01, Turn: i / 16 * Math.PI / 12, Run: run);
+                fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
+                for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (!few2.Contains($"跑{run}:{i}")) few2.Add($"跑{run}:{i}"); break; }
+            }
+        foreach (bool lying in new[] { false, true }) // 坐下與躺下的過程，各方向都要在畫布內
+            for (int i = 0; i < 13 * 14; i++)
+            {
+                double v = i % 14 / 14.0, turn = i / 14 * Math.PI / 12; var pose = lying ? new Pose(Act.Sleep, 0, Turn: turn, Lie: v) : new Pose(Act.Sit, 0, Turn: turn, Low: v);
+                fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
+                for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; break; }
+            }
         Is("小狼每個動作都有圖而且會動", few.Count == 0, string.Join(" ", few)); Is("小狼沒有超出畫布被裁切", edge == 0, string.Join(" ", few2));
-        fixed (uint* p = px) r.Draw(p, n, wolf, new Pose(Act.Walk, 1, 2), true, false, false);
-        fixed (uint* p = back) r.Draw(p, n, wolf, new Pose(Act.Walk, 1, 2), true, true, false);
+        fixed (uint* p = px) r.Draw(p, n, new Pose(Act.Walk, 1, 2), true, false, false);
+        fixed (uint* p = back) r.Draw(p, n, new Pose(Act.Walk, 1, 2), true, true, false);
         int diff = 0; for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) if (Math.Abs((int)(px[y * n + x] >> 24) - (int)(back[y * n + n - 1 - x] >> 24)) > 60) diff++;
         Is("小狼轉向後左右相反", diff < 40, diff);
         var me = Process.GetCurrentProcess(); GC.Collect(); me.Refresh(); long m0 = me.PrivateMemorySize64; int h0 = me.HandleCount; var sw = Stopwatch.StartNew();
-        for (int i = 0; i < 1500; i++) { fixed (uint* p = px) r.Draw(p, n, wolf, new Pose(Act.Walk, i, i * .6), true); if (i % 60 == 0) GC.Collect(0); }
-        double ms = sw.Elapsed.TotalMilliseconds / 1500; sw.Restart(); for (int i = 0; i < 300; i++) fixed (uint* p = px) r.Draw(p, n, Pet.Find("shiba"), new Pose(Act.Walk, i, i * .6), true); double other = sw.Elapsed.TotalMilliseconds / 300; GC.Collect(); me.Refresh();
-        Is("小狼畫 1500 張不漏記憶體", me.PrivateMemorySize64 - m0 < 6 << 20 && me.HandleCount - h0 < 20, $"{(me.PrivateMemorySize64 - m0) / 1048576.0:0.0} MB，每張 {ms:0.0} ms (柴犬 {other:0.0} ms)");
+        for (int i = 0; i < 1500; i++) { fixed (uint* p = px) r.Draw(p, n, new Pose((Act)(i % 8), i, i * .6, i % 97 / 97.0, i * 13, i % 31 / 10.0, i % 3), true); if (i % 60 == 0) GC.Collect(0); }
+        double ms = sw.Elapsed.TotalMilliseconds / 1500; GC.Collect(); me.Refresh();
+        Is("小狼畫 1500 張不漏記憶體", me.PrivateMemorySize64 - m0 < 6 << 20 && me.HandleCount - h0 < 20, $"{(me.PrivateMemorySize64 - m0) / 1048576.0:0.0} MB，每張 {ms:0.0} ms");
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

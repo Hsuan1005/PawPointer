@@ -17,14 +17,15 @@ public static unsafe class Resident
     static readonly Renderer art = new();
     static readonly uint taskbar = RegisterWindowMessage("TaskbarCreated");
     static Settings cfg = new();
-    static Pet pet = Pet.All[0];
     static Brain brain = new();
     static nint hwnd, dc, dib, oldDib; static uint* bits;
     static int n, wx, wy, draws;
     static bool on, fast, visible, hotkey, quit, testing;
-    static double last, lastDraw, lastTop, hiddenFor;
-    static Act drawnAct; static bool drawnRight;
+    static double trimAt = double.NaN, last, lastDraw, lastTop, hiddenFor;
+    static Act drawnAct; static bool drawnRight; static int drawnFrame, fakeX;
 
+    public static Func<double, (int X, int Y)>? Fake; // 測試用的假鼠標位置
+    public static int Draws => draws; public static int Loops;
     public static Act CurrentAct => brain.Act;
 
     static void Create()
@@ -44,7 +45,7 @@ public static unsafe class Resident
     {
         Create();
         hotkey = RegisterHotKey(hwnd, 1, 0x4003, 'P'); // Ctrl+Alt+P
-        Reload(); Tray(0); Switch(true);
+        Reload(); Tray(0); Switch(true); trimAt = clock.Elapsed.TotalSeconds + 4;
         try { Loop(double.MaxValue); }
         finally { Tray(2); UnregisterHotKey(hwnd, 1); Free(); }
     }
@@ -52,7 +53,7 @@ public static unsafe class Resident
     /// 自我檢查用：只顯示動物，不換鼠標
     public static void BeginTest() { testing = true; Create(); Reload(); Switch(true); }
     public static void EndTest() { Switch(false); Free(); }
-    static void Free() { DestroyWindow(hwnd); FreeDib(); DeleteDC(dc); art.Dispose(); }
+    static void Free() { DestroyWindow(hwnd); FreeDib(); DeleteDC(dc); }
 
     public static void Loop(double seconds)
     {
@@ -64,8 +65,9 @@ public static unsafe class Resident
             if (!on) { Wait(uint.MaxValue); continue; }
             double t = clock.Elapsed.TotalSeconds;
             Frame(t);
+            if (t > trimAt) { trimAt = double.MaxValue; Trim(); }
             // 有動作時跟著螢幕更新；坐著或睡覺時慢慢來，滑鼠一動就醒
-            if (!fast) Wait(80);
+            if (!fast) Wait(66);
             else { DwmFlush(); if (clock.Elapsed.TotalSeconds - t < .003) Thread.Sleep(8); }
         }
     }
@@ -74,11 +76,11 @@ public static unsafe class Resident
     static void Reload()
     {
         var old = cfg.Marker;
-        cfg = Settings.Load(); pet = Pet.Find(cfg.Pet); lastDraw = double.MinValue;
+        cfg = Settings.Load(); lastDraw = double.MinValue;
         if (on && old != cfg.Marker) ApplyCursor();
     }
 
-    static void ApplyCursor() { if (!testing) SystemCursor.Apply(cfg.Marker, System.Drawing.Color.FromArgb(0x1E, 0x34, 0x32)); }
+    static void ApplyCursor() { if (!testing) SystemCursor.Apply(cfg.Marker); }
 
     static void Switch(bool value)
     {
@@ -96,6 +98,8 @@ public static unsafe class Resident
         var ci = new CURSORINFO { Size = sizeof(CURSORINFO) };
         if (!GetCursorInfo(ref ci)) { fast = false; return; } // 鎖定畫面等情況拿不到鼠標
 
+        if (Fake != null) { var (fx, fy) = Fake(now); ci.Pos = new POINT { X = fx, Y = fy }; ci.Flags = 1; if (ci.Pos.X != fakeX) fast = true; fakeX = ci.Pos.X; }
+        Loops++;
         nint mon = MonitorFromPoint(ci.Pos, 2);
         var mi = new MONITORINFO { Size = sizeof(MONITORINFO) };
         GetMonitorInfo(mon, ref mi);
@@ -103,20 +107,20 @@ public static unsafe class Resident
         if (ShouldHide(shown, !shown && (ci.Flags == 2 || Fullscreen(mi.Monitor)), dt, ref hiddenFor)) { Hide(); fast = false; return; }
         GetDpiForMonitor(mon, 0, out uint dpi, out _);
         int s = (int)(cfg.Size * dpi / 96);
-        brain.Stance = PetArt.StanceOf(pet);
         brain.Step(dt, ci.Pos.X, ci.Pos.Y, s, mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B);
         var act = brain.Act;
-        fast = act is not (Act.Stand or Act.Sit or Act.Sleep);
+        fast = act is not (Act.Stand or Act.Sit or Act.Sleep) || brain.Pose.Low >= 0 || brain.Pose.Lie >= 0;
 
         int x = (int)Math.Round(brain.X - s / 2.0), y = (int)Math.Round(brain.Y - s / 2.0);
-        // 位置每格更新，圖案每秒重畫 30 次就很流暢；快速動作才畫滿
-        double gap = act is Act.Swat or Act.Roll ? .015 : fast ? .032 : .078;
-        if (s != n || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
+        // 換到下一格圖就立刻重畫；其他只有特效、睡覺的呼吸需要定時畫，站著坐著完全不必
+        var pose = brain.Pose; int frame = Sprites.Wolf.Frame(PetArt.Mirror(pose, brain.FaceRight));
+        double gap = act is Act.Swat or Act.Dizzy ? .015 : act == Act.Sleep ? .12 : 9;
+        if (s != n || frame != drawnFrame || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
         {
             if (s != n) Resize(s);
-            art.Draw(bits, n, pet, brain.Pose, cfg.Outline, brain.FaceRight);
+            art.Draw(bits, n, pose, cfg.Outline, brain.FaceRight);
             if (++draws % 60 == 0) GC.Collect(0); // 主動清掉繪圖暫存，不讓它累積到數 MB
-            lastDraw = now; drawnAct = act; drawnRight = brain.FaceRight;
+            lastDraw = now; drawnAct = act; drawnFrame = frame; drawnRight = brain.FaceRight;
             var pos = new POINT { X = wx = x, Y = wy = y }; var size = new SIZE { W = n, H = n }; var src = new POINT();
             uint blend = 0x01FF0000; // 使用圖片本身的透明度
             UpdateLayeredWindow(hwnd, 0, ref pos, ref size, dc, ref src, 0, ref blend, 2);
@@ -172,6 +176,7 @@ public static unsafe class Resident
 
     static void Mouse(nint l)
     {
+        if (Fake != null) return;
         uint size = (uint)sizeof(RAWINPUT);
         if (GetRawInputData(l, 0x10000003, out var r, ref size, (uint)sizeof(RAWHEADER)) == uint.MaxValue || r.Header.Type != 0) return;
         fast = true;
