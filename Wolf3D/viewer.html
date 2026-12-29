@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小狼 3D 模型</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e9e8e6;font-family:"Microsoft JhengHei UI",sans-serif;color:#3d2a30}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+nav{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;background:#fff;border-radius:16px;white-space:nowrap}
+button{font:inherit;font-size:15px;color:inherit;border:0;background:none;padding:10px 16px;border-radius:11px;cursor:pointer}
+button:hover{background:#f1e9e6}button:focus-visible{outline:2px solid #c98a1c}button[aria-pressed=true]{background:#7a4a59;color:#fff}
+#hint{position:fixed;top:20px;width:100%;text-align:center;font-size:14px;color:#6b565c;pointer-events:none}
+</style></head><body>
+<div id="hint">拖曳旋轉，滾輪縮放</div>
+<nav><button data-v="front">正面</button><button data-v="side">側面</button><button data-v="back">背面</button><button data-v="angle">斜角</button><button id="spin" aria-pressed="false">自動旋轉</button></nav>
+<script>/*BUNDLE*/</script></body></html>

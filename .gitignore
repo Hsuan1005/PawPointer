@@ -1,0 +1,18 @@
+# 建置產物
+bin/
+obj/
+node_modules/
+PawPointer/dist/
+Wolf3D/dist/
+Wolf3D/tmp/
+
+# 開發時的截圖與報告
+PawPointer/sheet.png*
+PawPointer/ui.png*
+
+# 個人設定
+settings.json
+
+# 舊版已經在 Git 紀錄裡
+備份_*/
+shots/
