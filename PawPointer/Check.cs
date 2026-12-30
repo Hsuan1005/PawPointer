@@ -17,8 +17,11 @@ static class Check
     static readonly StringWriter log = new();
     static void Is(string name, bool ok, object? got = null) { if (!ok) failed++; log.WriteLine($"{(ok ? "PASS" : "FAIL")} {name} {got}"); }
 
-    public static int Run(string png)
+    /// part：空白 = 全部；main = 和動物無關的；動物代號 = 只檢查那隻的圖。分開才能同時跑
+    public static int Run(string png, string part = "")
     {
+        foreach (var a in Animal.All) if (part == "" || part == a.Id) { Faints(a); Sprite(a); Smooth(a); Tail(a); }
+        if (part is not ("" or "main")) { File.WriteAllText(png + ".txt", log.ToString()); return failed; }
         const double dt = 1 / 60.0;
         Brain b = null!; double mx = 500, my = 500;
         void Go(double sec, Action<int>? each = null) { for (int i = 0; i < sec * 60; i++) { each?.Invoke(i); b.Step(dt, mx, my, 90, 0, 0, 1920, 1080); } }
@@ -52,11 +55,11 @@ static class Check
             }
         New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = frames.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count == 5 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
         New(); b.Down(mx, my, 0); Go(.3, _ => mx += 4); Is("拖曳時掌壓著點跟著走", b.Act == Act.Hold, b.Act); b.Up(0); Go(1); Is("放開恢復", b.Act == Act.Stand, b.Act);
-        New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
+        New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃後踉蹌幾步才坐下", b.Act is Act.Walk or Act.Stand && b.Reeling, b.Act); Go(1.3); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
         New(); var nap = new List<int>(); Act before = b.Act; int jump = 0;
         void Watch(int _) { if (b.Pose.Lie >= 0) { int f = frames.Frame(b.Pose); if (nap.Count > 0 && Math.Abs(f - nap[nap.Count - 1]) > 1) jump++; if (nap.Count == 0 || nap[nap.Count - 1] != f) nap.Add(f); } }
         Go(20, Watch); Is("久沒動就躺下睡著，14 格依序播完", b.Act == Act.Sleep && b.Pose.Lie < 0 && nap.Count == 14 && jump == 0, $"{b.Act} {nap.Count}格");
-        nap.Clear(); double bedX = b.X; Go(.2, i => { mx += 10; Watch(i); }); Is("被叫醒先爬起來，還沒移動", Math.Abs(b.X - bedX) < 1 && nap.Count >= 6 && jump <= 1, $"{b.X - bedX:0.0} {nap.Count}格"); Go(.4, i => { mx += 10; Watch(i); }); Is("爬起來後追上去", b.Act == Act.Walk && b.X - bedX > 20 && b.Pose.Lie < 0, b.Act);
+        nap.Clear(); double bedX = b.X; Go(.2, i => { mx += 10; Watch(i); }); Is("被叫醒先爬起來，還沒移動", Math.Abs(b.X - bedX) < 1 && nap.Count >= 6 && jump <= 1, $"{b.X - bedX:0.0} {nap.Count}格"); Go(.7, i => { mx += 10; Watch(i); }); Is("爬起來後追上去", b.Act == Act.Walk && b.X - bedX > 20 && b.Pose.Lie < 0, b.Act);
         New(); Go(20); b.Down(mx, my, 0); Go(.1); Is("睡著時點擊會立刻拍地", b.Act == Act.Swat, b.Act);
         // 全方位：從四面八方拉走鼠標，動物都從後面追上來、面向正確，並停在來的那一側
         foreach (var (name, vx, vy) in new[] { ("右", 1, 0), ("左", -1, 0), ("下", 0, 1), ("上", 0, -1), ("右下", 1, 1), ("左上", -1, -1) })
@@ -119,8 +122,8 @@ static class Check
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
         FreeWindow();
         Resident.EndTest(); mine.Save();
-        Woozy(); Rolling();
-        foreach (var a in Animal.All) { Sprite(a); Smooth(a); Tail(a); }
+        Woozy(); Rolling(); Follow();
+        Boot();
         Animals();
         Window(png);
         File.WriteAllText(png + ".txt", log.ToString());
@@ -210,7 +213,7 @@ static class Check
             var used = new HashSet<int>(); int solid = int.MaxValue;
             for (int i = 0; i < 100; i++)
             {
-                var pose = new Pose(a, i * .08, i * .5, i / 99.0, i * 37 - 1500, i * .031 * 1.01, i % 3, Lift: i % 4 == 0 ? i / 99.0 : 1, FromSit: i % 8 == 0, Swing: i % 45 - 22);
+                var pose = new Pose(a, i * .08, i * .5, i / 99.0, i * 37 - 1500, i * .031 * 1.01, i % 3, Lift: i % 4 == 0 ? i / 99.0 : 1, FromSit: i % 8 == 0, Swing: a == Act.Carry ? i % 45 - 22 : (i % 45 - 22) / (a == Act.Sit ? 1.6 : 4.0), Shut: a == Act.Sit && i % 2 == 1, Toss: Math.Sin(i)); // 站在地上時最多斜 5.5 度，跌坐時會往後倒
                 used.Add(art.Frame(pose));
                 fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
                 int c = 0; for (int k = 0; k < px.Length; k++) if (px[k] >> 24 > 200) c++;
@@ -295,7 +298,7 @@ static class Check
         b = new(2); Until(() => b.Act == Act.Sleep && b.Pose.Lie < 0, "睡著"); x = b.X; y = b.Y; b.Press(x, y); Go(.1, x, y); b.Release(); hit = false; Go(1.5, x, y, _ => hit |= b.Act == Act.Swat); Is("睡著時點牠會醒來站起來", !hit && b.Act is Act.Stand or Act.Walk && b.Pose.Lie < 0, b.Act);
         double tx = 960, ty = 400; b = new(3); Go(2, 5, 5); x = b.X; y = b.Y; b.Press(x + 10, y); for (int i = 0; i <= 60; i++) b.Roam(1 / 60.0, x + 10 + (tx - x) * i / 60, y + (ty - y) * i / 60, n, 0, 0, 1920, 1040);
         bool held = b.Held && Math.Abs(b.X - tx) + Math.Abs(b.Y - ty) < 1; b.Release(); Go(.5, tx + 10, ty); Is("按住可以拎到別處，放開就站好", held && !b.Held && Math.Abs(b.X - tx) + Math.Abs(b.Y - ty) < 2 && b.Act == Act.Stand, b.Act);
-        b.Press(b.X, b.Y); x = b.X; y = b.Y; for (int i = 0; i < 60; i++) b.Roam(1 / 60.0, x + (i / 5 % 2 == 0 ? i % 5 : 5 - i % 5) * 25, y, n, 0, 0, 1920, 1040); bool stars = b.Act == Act.Carry && b.Pose.Stars; b.Release(); Go(.6, 5, 5); Is("拎著搖晃會冒星星，放下後頭暈", stars && b.Act == Act.Dizzy, $"{stars} {b.Act}"); Go(3.5, 5, 5); Is("頭暈會好", b.Act != Act.Dizzy, b.Act);
+        b.Press(b.X, b.Y); x = b.X; y = b.Y; for (int i = 0; i < 60; i++) b.Roam(1 / 60.0, x + (i / 5 % 2 == 0 ? i % 5 : 5 - i % 5) * 25, y, n, 0, 0, 1920, 1040); bool stars = b.Act == Act.Carry && b.Pose.Stars > 0; b.Release(); Go(.6, 5, 5); Is("拎著搖晃會冒星星，放下後頭暈", stars && b.Act == Act.Dizzy, $"{stars} {b.Act}"); Go(3.5, 5, 5); Is("頭暈會好", b.Act != Act.Dizzy, b.Act);
         b = new(4); Until(() => b.Act == Act.Stand && b.Pose.Low < 0, "站著"); b.Wheel(120); Go(.4, 5, 5); Is("在牠身上滾滾輪會翻滾", b.Act == Act.Roll, b.Act);
         b = new(5); Go(20, 5, 5); x = b.X; y = b.Y; double jump = 0, lx = x, ly = y; for (int i = 0; i < 240; i++) { b.Step(1 / 60.0, 300, 300, n, 0, 0, 1920, 1080); jump = Math.Max(jump, Math.Abs(b.X - lx) + Math.Abs(b.Y - ly)); lx = b.X; ly = b.Y; }
         Is("切回跟著鼠標：從原地跑過去，不會瞬移", jump < 60 && Math.Abs(b.X - 300) + Math.Abs(b.Y - 300) < 90, $"每格最多 {jump:0} px");
@@ -315,13 +318,34 @@ static class Check
                 for (int i = 0; i < 60 * 12; i++)
                 {
                     double t = i / 60.0; if (on < 0) mx = c + 60 * Math.Sin(t * 26); if (on >= 0 && t - on >= hold && b.Held) b.Release();
-                    Go(); var p = b.Pose; bool star = p.Stars || p.Act == Act.Dizzy, face = p.Woozy || p.Act == Act.Dizzy;
+                    Go(); var p = b.Pose; bool star = p.Stars > 0, face = p.Woozy || p.Act == Act.Dizzy;
                     if (star && on < 0) on = t; if (face && eyes < 0) eyes = t; if (on >= 0 && !star && clear < 0) clear = t; if (eyes >= 0 && !face && off < 0) off = t; else if (off >= 0 && face) bad += $" {seed}/{hold}又暈了";
                 }
-                if (on < 0 || eyes < 0 || eyes - on > .7 || off < 0 || Math.Abs(off - on - 2.4) > .8 || Math.Abs(clear - off) > .05 || hold == 99 && !b.Held) bad += $" {seed}/{hold}:{on:0.0},{eyes:0.0},{clear:0.0},{off:0.0}";
+                if (on < 0 || eyes < 0 || eyes - on > .7 || off < 0 || Math.Abs(off - on - 2.4) > .8 || Math.Abs(clear - off) > .45 || hold == 99 && !b.Held) bad += $" {seed}/{hold}:{on:0.0},{eyes:0.0},{clear:0.0},{off:0.0}";
                 if (seed == 0) got += $" {(hold == 99 ? "一直抱著" : $"再抱{hold}秒")}:{eyes - on:0.0}秒變表情、{off - on:0.0}秒恢復";
             }
         Is("抱著搖晃會露出頭暈的表情，時間到就恢復", bad == "", got + (bad == "" ? "" : " ✗" + bad));
+    }
+
+    // 頭暈後或坐著時鼠標跑遠：先站好再起步，慢慢加速，不能像瞬移一樣過去
+    static void Follow()
+    {
+        string bad = ""; double slid = 0, jerk = 0, late = 0;
+        foreach (int hz in new[] { 60, 144 })
+            for (int k = 0; k < 30; k++) // 開始暈之後過多久鼠標才跑走；後面的已經坐著休息或睡著了
+            {
+                var b = new Brain(k); double mx = 700, my = 500, wait = 1 + k * (k < 20 ? .25 : .9), since = -1, was = 0, first = -1; for (int i = 0; i < hz * 1.5; i++) b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080);
+                for (int i = 0; i < hz * (wait + 6); i++)
+                {
+                    double t = i * 1.0 / hz; if (since < 0 && b.Reeling) since = t; if (since < 0) mx = 700 + 60 * Math.Sin(t * 26); else mx = t - since > wait ? 1500 : 700;
+                    double x = b.X, y = b.Y; b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); if (since < 0 || t - since < 1) continue;
+                    double step = Math.Sqrt((b.X - x) * (b.X - x) + (b.Y - y) * (b.Y - y)), speed = step * hz / 90; var p = b.Pose;
+                    if (p.Low >= 0 || p.Lie >= 0 || p.Act is Act.Sit or Act.Sleep or Act.Dizzy) slid = Math.Max(slid, step * hz / 60);
+                    jerk = Math.Max(jerk, (speed - was) * hz / 60); was = speed; if (mx > 1000 && first < 0 && b.X > 1380) first = t - since;
+                }
+                if (first < 0) bad += $" {k}沒追上"; else late = Math.Max(late, first - Math.Max(wait, 4.7));
+            }
+        Is("頭暈後先站好再起步追鼠標", bad == "" && slid < .5 && jerk < 1.7, $"還沒站好就移動 {slid:0.0} px/格，每格最多加速 {jerk:0.0} 倍身長/秒，追 800 px 最久 {late:0.0} 秒{bad}");
     }
 
     // 翻滾：一邊捲一邊滾，轉速平順地加快再慢下來
@@ -342,6 +366,61 @@ static class Check
                 if (hz == 60 && dir > 0) log.WriteLine($"INFO 翻滾一圈 {time:0.00} 秒，其中邊捲邊滾 {both:0.00} 秒");
             }
         Is("翻滾一邊捲一邊滾，轉速沒有突然改變", bad == "", bad);
+    }
+
+    // 頭暈的開始和結束：每一格都畫出來和前一格比；眼睛要先閉上再打轉、打轉完先閉上再睜開
+    static unsafe void Faints(Animal animal)
+    {
+        const int n = 90; var r = new Gfx.Renderer(animal); var now = new uint[n * n]; var old = new uint[n * n]; string bad = "", all = ""; double most = 0, usual = Usual(animal) + 1;
+        foreach (var name in new[] { "停住", "跑走", "一直搖", "點擊", "拖曳", "滾輪", "暈時抱起", "抱暈放下" })
+        {
+            double top = 0; string line = "";
+            for (int seed = 0; seed < 10; seed++)
+            {
+                var b = new Brain(seed) { Chases = r.Art.Chases }; int hz = seed % 2 == 0 ? 60 : 144; double mx = 900, my = 500, worst = 0, since = -1, length = 0, step = 0, fall = 0; string at = ""; Pose was = default; bool first = true, free = name == "抱暈放下", picked = false; var order = new List<string>(); double apart = 0, home = double.NaN, walked = 0;
+                void One(bool look)
+                {
+                    if (free) b.Roam(1.0 / hz, mx, my, n, 0, 0, 1920, 1040); else b.Step(1.0 / hz, mx, my, n, 0, 0, 1920, 1080); if (!look) return;
+                    var p = b.Pose; fixed (uint* q = now) r.Draw(q, n, p with { Stars = 0 }, false, b.FaceRight, false);
+                    int diff = 0, solid = 1; for (int i = 0; i < now.Length; i++) { int a = (int)(now[i] >> 24), c = (int)(old[i] >> 24); if (a > 128) solid++; if (Math.Abs(a - c) > 128) diff++; }
+                    double d = 100.0 * diff / solid; if (!first && b.Reeling && p.Act == Act.Walk && was.Act == Act.Walk) step = Math.Max(step, d); // 踉蹌時和平常走路轉彎比
+                    else if (!first && b.Reeling && was.Low >= 0 && was.Shut) fall = Math.Max(fall, d); // 跌坐本來就快
+                    else if (!first && b.Reeling && d > worst) { worst = d; at = $"{was.Act}{was.Low:0.0}>{p.Act}{p.Low:0.0}"; }
+                    if ((p.Woozy || p.Act == Act.Dizzy) != p.Stars > 0) apart += 1.0 / hz; // 眼睛打轉和星星沒有同時出現的時間
+                    if (b.Reeling && p.Act == Act.Walk && !free) { if (double.IsNaN(home)) home = b.X; walked = Math.Max(walked, Math.Abs(b.X - home)); }
+                    string eye = p.Woozy || p.Act == Act.Dizzy ? "X" : p.Shut ? "閉" : "開"; if (order.Count == 0 || order[order.Count - 1] != eye) order.Add(eye); if (b.Reeling) length += 1.0 / hz;
+                    first = false; was = p; (now, old) = (old, now);
+                }
+                for (int i = 0; i < hz * (1.5 + seed * .7); i++) One(false);
+                if (free) { mx = b.X; my = b.Y; b.Press(mx, my); }
+                double x = mx, at0 = seed * .1; int ms = 0;
+                for (int i = 0; i < hz * 9; i++)
+                {
+                    double t = i * 1.0 / hz; if (since < 0 && b.Reeling) since = t; double k = since < 0 ? -1 : t - since;
+                    if (since < 0 || name == "一直搖" && k < 2 || k < .1) mx = x + 60 * Math.Sin(t * 26);
+                    if (name == "跑走" && k > 1.5 + at0 * 2) mx = x + 500;
+                    if (name == "點擊" && k > at0 * 4 && ms == 0) { b.Down(mx, my, 0); ms = i; } if (name == "點擊" && ms > 0 && i == ms + hz / 8) b.Up(0);
+                    if (name == "拖曳" && k > at0 * 3) { if (ms == 0) { b.Down(mx, my, 0); ms = i; } mx = x + Math.Min(200, (i - ms) * 120.0 / hz); }
+                    if (name == "滾輪" && k > at0 * 4 && ms == 0) { b.Wheel(120); ms = i; }
+                    if (name == "暈時抱起" && k > at0 * 4 && !picked) { free = picked = true; One(true); mx = b.X; my = b.Y; b.Press(mx, my); ms = i; }
+                    if (picked) { mx += 60.0 / hz; my -= Math.Max(0, 40 - (i - ms) * 60 / hz) * 2.0 / hz; }
+                    if (free && !picked && b.Held && k > .3 + at0) b.Release();
+                    One(since >= 0);
+                }
+                top = Math.Max(top, worst); if (fall > usual) bad += $" {name}{seed}跌坐:{fall:0}%"; if (step > usual) bad += $" {name}{seed}踉蹌:{step:0}%"; if (worst > 20) bad += $" {name}{seed}:{worst:0}%({at})"; if (since < 0) bad += $" {name}{seed}沒暈"; if (b.Reeling) bad += $" {name}{seed}沒恢復"; if (apart > (picked ? .13 : .04)) bad += $" {name}{seed}星星和眼睛差{apart:0.00}秒"; if (walked > 12) bad += $" {name}{seed}走了{walked:0}px";
+                string eyes = string.Concat(order); if (!picked && !free && !eyes.Contains("閉X閉開") || !picked && !free && eyes.Contains("開X") || !picked && eyes.Contains("X開")) bad += $" {name}{seed}眼睛{eyes}"; if (seed == 0) line = $"{length:0.0}秒";
+            }
+            most = Math.Max(most, top); all += $" {name}{top:0}%/{line}";
+        }
+        Is($"{animal.Name}頭暈的開始和結束都連得順", bad == "", $"相鄰兩格最多差 {most:0}%，平常走路轉彎 {usual - 1:0}%；{all}{(bad == "" ? "" : " ✗" + bad)}");
+    }
+
+    // 對照：平常走路、轉彎時相鄰兩格差多少
+    static unsafe double Usual(Animal animal)
+    {
+        const int n = 90; var r = new Gfx.Renderer(animal); var now = new uint[n * n]; var old = new uint[n * n]; double usual = 0;
+        var b = new Brain(1); for (int i = 0; i < 1800; i++) { double t = i / 60.0; b.Step(1 / 60.0, 900 + 260 * Math.Cos(t * 1.1), 500 + 170 * Math.Sin(t * 1.7), n, 0, 0, 1920, 1080); fixed (uint* q = now) r.Draw(q, n, b.Pose, false, b.FaceRight, false); int diff = 0, solid = 1; for (int k = 0; k < now.Length; k++) { int a = (int)(now[k] >> 24); if (a > 128) solid++; if (Math.Abs(a - (int)(old[k] >> 24)) > 128) diff++; } if (i > 60) usual = Math.Max(usual, 100.0 * diff / solid); (now, old) = (old, now); }
+        return usual;
     }
 
     // 抱起來、放下的每一格都真的畫出來，和前一格比輪廓差多少：不管原本在做什麼，都不能突然跳一下
@@ -385,8 +464,7 @@ static class Check
         int follow = Count(false, 40), roam = Count(true, 40);
         if (!can) { Is($"{animal.Name}沒有追尾巴的圖，所以不會追", follow + roam == 0); return; }
         Is($"{animal.Name}閒著時會追尾巴", follow is > 30 and < 120 && roam is > 20 and < 200, $"平均每分鐘：跟著鼠標 {follow / 40.0:0.0} 次、自由走動 {roam / 40.0:0.0} 次");
-        double usual = 0; // 對照：平常走路、轉彎時相鄰兩格差多少
-        { var b = new Brain(1); for (int i = 0; i < 1800; i++) { double t = i / 60.0; b.Step(1 / 60.0, 900 + 260 * Math.Cos(t * 1.1), 500 + 170 * Math.Sin(t * 1.7), n, 0, 0, 1920, 1080); fixed (uint* q = now) r.Draw(q, n, b.Pose, false, b.FaceRight, false); int diff = 0, solid = 1; for (int k = 0; k < now.Length; k++) { int a = (int)(now[k] >> 24); if (a > 128) solid++; if (Math.Abs(a - (int)(old[k] >> 24)) > 128) diff++; } if (i > 60) usual = Math.Max(usual, 100.0 * diff / solid); (now, old) = (old, now); } }
+        double usual = Usual(animal);
         string bad = "", all = ""; int edge = 0;
         for (int i = 0; i < 48 * 8; i++)
         {
@@ -455,6 +533,27 @@ static class Check
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    // 開機自動啟動：登記在另一個位置檢查，不動到真正的設定
+    static void Boot()
+    {
+        string real = Startup.Root, me = typeof(Check).Assembly.Location; Startup.Root = @"Software\PawPointer.Check" + Process.GetCurrentProcess().Id;
+        var user = Microsoft.Win32.Registry.CurrentUser;
+        string? Line() { using var k = user.OpenSubKey(Startup.Root + @"\Run"); return k?.GetValue("PawPointer") as string; }
+        void Put(string line) { using var k = user.CreateSubKey(Startup.Root + @"\Run"); k.SetValue("PawPointer", line); }
+        void Manager(byte state) { using var k = user.CreateSubKey(Startup.Root + @"\Explorer\StartupApproved\Run"); k.SetValue("PawPointer", new byte[] { state, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }); }
+        try
+        {
+            bool off = !Startup.Enabled; Startup.Enabled = true; Is("開機自動啟動：預設關閉，打開後登記安靜啟動", off && Startup.Enabled && Line() == $"\"{me}\" --tray", Line());
+            Manager(3); bool seen = !Startup.Enabled; Manager(2); seen &= Startup.Enabled; Manager(3); Startup.Enabled = true; Is("在工作管理員關掉時看得出來，也能再打開", seen && Startup.Enabled);
+            Put(Startup.Command(@"C:\沒有這個資料夾\PawPointer.exe")); bool moved = !Startup.Enabled; Startup.Repair(); Is("程式搬家後會改成新位置", moved && Startup.Enabled, Line());
+            string other = Startup.Command(Environment.SystemDirectory + @"\notepad.exe"); Put(other); Startup.Repair(); Is("另一份還在時不搶走登記", Line() == other);
+            var w = new MainWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000 }; w.Show(); Wait(.2); bool start = w.StartupBox.IsChecked == false;
+            void Click() { w.StartupBox.IsChecked = !w.StartupBox.IsChecked; w.StartupBox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
+            Click(); bool on = Startup.Enabled && w.StartupBox.IsChecked == true; Click(); Is("設定視窗的開關有作用，關閉後不留登記", start && on && !Startup.Enabled && Line() == null && w.StartupBox.IsChecked == false); w.Close();
+        }
+        finally { user.DeleteSubKeyTree(Startup.Root, false); Startup.Root = real; }
+    }
+
     static void Window(string png)
     {
         var w = new MainWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000 };

@@ -7,9 +7,9 @@ public sealed unsafe class Sprites : IDisposable
 {
     public readonly Animal Animal;
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
-    const int Kinds = 25;
+    const int Kinds = 27;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy } // 檔案裡的順序
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy, SitDownShut, HeadShake } // 檔案裡的順序
     const double Wag = Brain.Wag;
     readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
@@ -83,7 +83,9 @@ public sealed unsafe class Sprites : IDisposable
         if (s.Act == Act.Carry && s.Lift < 1) i = Math.Min(count[act] - 1, (int)(s.Lift * count[act]));
         if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)(s.Angle < 0 ? Set.RollOut : Set.RollIn); i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
         else if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
-        else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)Set.SitDown; i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
+        else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)(s.Shut ? Set.SitDownShut : Set.SitDown); i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
+        else if (s.Shut && s.Act == Act.Sit && s.Toss != 0) { act = (int)Set.HeadShake; i = Swing(s.Toss, count[act]); }
+        else if (s.Shut && (s.Act is Act.Sit or Act.Stand)) { act = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink); i = count[act] / 2; }
         else if (s.Act is Act.Sit or Act.Stand)
         {
             i = Swing(Math.Sin(s.T * Wag), n);

@@ -127,7 +127,7 @@ public static unsafe class Resident
         int x = (int)Math.Round(brain.X - s / 2.0), y = (int)Math.Round(brain.Y - s / 2.0);
         // 換到下一格圖就立刻重畫；其他只有特效、睡覺的呼吸需要定時畫，站著坐著完全不必
         var pose = brain.Pose; int frame = art.Art.Frame(PetArt.Mirror(pose, brain.FaceRight));
-        double gap = act is Act.Swat or Act.Dizzy or Act.Carry ? .015 : act == Act.Sleep ? .12 : 9;
+        double gap = brain.Reeling || act is Act.Swat or Act.Dizzy or Act.Carry ? .015 : act == Act.Sleep ? .12 : 9;
         if (s != n || frame != drawnFrame || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
         {
             if (s != n) Resize(s);

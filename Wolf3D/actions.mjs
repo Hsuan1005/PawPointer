@@ -162,6 +162,8 @@ export default function actions(shape = {}) {
   // 抱著搖太久：眼睛打轉、頭跟著晃。這時會轉到第 3 個方向，所以只需要拍一個方向；踢腳踢到中間時和平常的圖完全接得上
   const woozy = (f, q = 0) => { const yaw = 3 / (DIRS - 1) * PI, h = f.head; return { ...f, yaw, eye: 'dizzy', head: { ...h, yaw: 0.36 * sin(yaw), roll: h.roll + 0.13 * sin(q), pitch: h.pitch + (0.20 - 0.12 * cos(yaw)) * (1 - f.lie) + 0.06 * sin(2 * q) } }; };
   act('CarryDizzy', seq(16).map(i => { const q = i / 16 * 2 * PI; return woozy(hold(carried(q), 1), q); }));
+  act('SitDownShut', seq(8).map(i => ({ ...woozy({ ...base(body(between(stand(0), sit(0), (i + 1) / 9))), lie: 0 }), eye: 'closed' }))); // 腿軟跌坐，閉著眼睛
+  act('HeadShake', seq(17).map(i => { const s = swing(i, 17), f = woozy({ ...base(sits[MID]), lie: 0 }), h = f.head; return { ...f, eye: 'closed', head: { ...h, yaw: h.yaw + 0.62 * s, roll: h.roll - 0.24 * s, pitch: h.pitch + 0.05 * s * s } }; })); // 坐著甩頭：從一邊到另一邊，正中間和坐著閉眼時相同
   act('LiftSitDizzy', seq(9).map(i => { const t = (i + 1) / 10; return woozy(hold({ ...between(sit(0), carried(), t), ground: t < 0.3 }, ease(t))); }));
   // 追尾巴：身體彎向自己的左邊繞圈，頭轉去看尾巴。原地繞一圈踏四步，腳步直接跟著面向走，所以只要換面向就會踏步
   // 右轉由程式左右翻轉。ChaseIn 是 48 個面向各自從站直到彎身的過程，任何方向都能開始或停下

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
             if (w != 0) { Native.ShowWindow(w, 9); Native.SetForegroundWindow(w); }
             return;
         }
+        Startup.Repair();
         var win = new MainWindow();
         win.poll.Tick += (_, _) => win.Sync();
         win.poll.Start();
@@ -77,10 +78,10 @@ public partial class MainWindow : Window
             r.Checked += (_, _) => { cfg.Marker = m; Changed(); };
             Markers.Children.Add(r);
         }
-        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline;
+        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; ShowStartup(true);
         anim.Tick += (_, _) => Animate();
         // 視窗不在最前面時停止預覽動畫，省電
-        Activated += (_, _) => anim.Start();
+        Activated += (_, _) => { anim.Start(); ShowStartup(true); }; // 可能剛在工作管理員裡改過
         Deactivated += (_, _) => anim.Stop();
         ready = true; ShowConfig(); ShowState(7);
     }
@@ -135,11 +136,21 @@ public partial class MainWindow : Window
         double hit = (beat - Brain.Contact) / .2, low = a == Act.Sit && q < .35 ? q / .35 : -1, lie = a == Act.Sleep && q < 1.1 ? q / 1.1 : -1;
         if (run) return new Pose(Act.Walk, t, q * 9 + q * q * 2, Turn: 1.2, Run: Math.Max(0, Math.Min(1, Math.Min((q - .5) / .5, (2.4 - q) / .3)))); // 由走加速到跑，再慢下來
         if (a == Act.Roll) return new Pose(a, t, Angle: q < .4 ? 135 * q * q / .16 : q > 2 ? -135 * Math.Pow(Math.Max(0, 2.5 - q) / .5, 2) : 135 + (q - .4) / 1.6 * 810, Curl: q < .4 ? q / .4 : q > 2 ? Math.Max(0, (2.5 - q) / .5) : -1); // 邊捲邊滾、滾三圈、邊滾邊展開
+        if (a == Act.Dizzy) // 跌坐、打轉、閉眼甩頭、睜眼
+        {
+            double on = q < .3 ? 0 : Math.Min(1, Math.Min((q - .3) / .1, Math.Max(0, 1.5 - q) / .12)), p = Math.Max(0, Math.Min(1, (q - 1.5) / .8)); var s = new Pose(Act.Sit, 0, Swing: 4 * on * Math.Sin(q * 7), Stars: on, Orbit: t * 5);
+            return q < .3 ? s with { Low = q * q / .09, Shut = true } : q < 1.5 ? s with { Act = a, T = (.25 + (q - .3) / 1.2 * 2) / 1.3 } : s with { Shut = q < 2.3, Toss = Math.Min(1, Math.Min(p / .2, (1 - p) / .4)) * Math.Sin(p * 6 * Math.PI) };
+        }
         return new Pose(a, a is Act.Stand or Act.Sit ? q : a == Act.Sleep ? Math.Max(0, q - 1.1) : t, t * 9, a == Act.Swat ? Math.Min(1, beat / Brain.SlapTime) : 0, q * 300, a == Act.Walk ? q / 2.5 * Math.PI : .86, paw, a == Act.Swat && hit is > 0 and < 1 ? hit : 0, 0, 0, low, lie);
     }
 
     void OnToggle(object s, RoutedEventArgs e) { Native.PostMessage(Pet_, Resident.MsgToggle, 0, 0); Sync(); }
     void OnQuit(object s, RoutedEventArgs e) { Native.PostMessage(Pet_, Resident.MsgQuit, 0, 0); Close(); }
     void OnOutline(object s, RoutedEventArgs e) { cfg.Outline = OutlineBox.IsChecked == true; Changed(); }
+    void OnStartup(object s, RoutedEventArgs e) { bool want = StartupBox.IsChecked == true; Startup.Enabled = want; ShowStartup(Startup.Enabled == want); }
+    void ShowStartup(bool ok)
+    {
+        StartupBox.IsChecked = Startup.Enabled; StartupHint.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+    }
     void OnSize(object s, RoutedPropertyChangedEventArgs<double> e) { if (ready) { cfg.Size = e.NewValue; Changed(); } }
 }
