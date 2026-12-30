@@ -14,6 +14,9 @@ public static class Program
         {
             case "--watch": Watch(int.Parse(args[1])); return;
             case "--settings": ShowSettings(); return;
+            case "--fetch": Environment.ExitCode = Download.Fetch(args[1]); return;
+            case "--update": Environment.ExitCode = Update.Run(args.Length > 1); return;
+            case "--thumbs": Thumbs(args[1]); return;
             case "--film": if (args.Length > 3 && args[3] == "tricks") { Tricks(args[1], Animal.Find(args[2])); return; } Film(args[1], Animal.Find(args.Length > 2 ? args[2] : null), args.Length > 3 ? args[3] : ""); return;
             case "--sheet": Sheet(args[1], Animal.Find(args.Length > 2 ? args[2] : null)); return;
             case "--bench": Check.Bench(args[1], args.Length > 2); return;
@@ -22,15 +25,17 @@ public static class Program
         using var mutex = new Mutex(true, "PawPointer.Single", out bool first);
         if (args.Length == 0) Launch("--settings"); // --tray：安靜啟動，不開設定視窗
         if (!first) return; // 已在執行：只要打開設定視窗
-        try { File.Delete(typeof(Program).Assembly.Location.Replace(".exe", ".old.exe")); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // 更新時留下的舊版
+        Store.Tidy();
         Launch("--watch " + Process.GetCurrentProcess().Id);
-        try { Resident.Run(); }
+        try { Resident.Run(Array.IndexOf(args, "--paused") < 0); }
         finally { SystemCursor.Restore(); }
     }
 
-    public static void Launch(string arg)
+    public static void Launch(string arg) => Start(arg)?.Dispose();
+    public static Process? Start(string arg)
     {
-        using var p = Process.Start(new ProcessStartInfo(typeof(Program).Assembly.Location, arg) { UseShellExecute = false, CreateNoWindow = true });
+        try { return Process.Start(new ProcessStartInfo(typeof(Program).Assembly.Location, arg) { UseShellExecute = false, CreateNoWindow = true }); }
+        catch (System.ComponentModel.Win32Exception) { return null; }
     }
 
     // 主程式不論怎麼結束(包含被強制關閉)，都把系統鼠標還原
@@ -98,6 +103,17 @@ public static class Program
         }
         using var film = new System.Drawing.Bitmap(w * 10, h * ((shots.Count + 9) / 10)); using (var g = System.Drawing.Graphics.FromImage(film)) for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], i % 10 * w, i / 10 * h, w, h);
         film.Save(file);
+    }
+
+    /// 設定視窗卡片上的小圖，動物還沒下載時也看得到
+    static unsafe void Thumbs(string folder)
+    {
+        const int n = 352; uint* px = (uint*)Marshal.AllocHGlobal(n * n * 4);
+        foreach (var a in Animal.All)
+        {
+            new Gfx.Renderer(a).Draw(px, n, new Pose(Act.Sit, 1), false);
+            using var pic = new System.Drawing.Bitmap(n, n, n * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)px); pic.Save(Path.Combine(folder, a.Id + ".png"));
+        }
     }
 
     static unsafe void Sheet(string file, Animal animal)

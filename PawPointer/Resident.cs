@@ -14,7 +14,8 @@ public static unsafe class Resident
 
     static readonly WndProc proc = Proc; // 保留參考，避免被回收
     static readonly Stopwatch clock = Stopwatch.StartNew();
-    static readonly Renderer art = new(Settings.Load().Animal);
+    static Renderer? art; // 圖還沒下載好時為 null，先不出現
+    static Process? fetch; static string fetching = ""; static double nextFetch, nextUpdate = 20;
     static readonly uint taskbar = RegisterWindowMessage("TaskbarCreated");
     static Settings cfg = new();
     static Brain brain = new();
@@ -26,7 +27,7 @@ public static unsafe class Resident
 
     public static Func<double, (int X, int Y)>? Fake; // 測試用的假鼠標位置
     public static int Draws => draws; public static int Loops;
-    public static Act CurrentAct => brain.Act; public static Animal CurrentAnimal => art.Art.Animal;
+    public static Act CurrentAct => brain.Act; public static Animal? CurrentAnimal => art?.Art.Animal;
 
     static void Create()
     {
@@ -48,11 +49,11 @@ public static unsafe class Resident
         RegisterRawInputDevices([raw], 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
     }
 
-    public static void Run()
+    public static void Run(bool start)
     {
         Create();
         hotkey = RegisterHotKey(hwnd, 1, 0x4003, 'P'); // Ctrl+Alt+P
-        Reload(); Tray(0); Switch(true); trimAt = clock.Elapsed.TotalSeconds + 4;
+        Reload(); Tray(0); Switch(start); trimAt = clock.Elapsed.TotalSeconds + 4;
         try { Loop(double.MaxValue); }
         finally { Tray(2); UnregisterHotKey(hwnd, 1); Free(); }
     }
@@ -69,12 +70,13 @@ public static unsafe class Resident
         {
             while (PeekMessage(out var m, 0, 0, 0, 1)) DispatchMessage(ref m);
             if (quit) break;
-            if (!on) { Wait(uint.MaxValue); continue; }
-            double t = clock.Elapsed.TotalSeconds;
+            double t = clock.Elapsed.TotalSeconds; Chores(t);
+            if (!on) { Wait(600000); continue; }
             Frame(t);
             if (t > trimAt) { trimAt = double.MaxValue; Trim(); }
             // 有動作時跟著螢幕更新；站著坐著時睡到尾巴該換下一張圖，睡覺時慢慢來，滑鼠一動就醒
-            if (!fast) Wait(brain.Act is Act.Stand or Act.Sit ? (uint)Math.Max(10, Math.Min(66, Math.Ceiling(art.Art.Next(brain.Pose) * 1000))) : 66);
+            if (art == null) Wait(500);
+            else if (!fast) Wait(brain.Act is Act.Stand or Act.Sit ? (uint)Math.Max(10, Math.Min(66, Math.Ceiling(art!.Art.Next(brain.Pose) * 1000))) : 66);
             else { DwmFlush(); if (clock.Elapsed.TotalSeconds - t < .003) Thread.Sleep(8); }
         }
     }
@@ -83,12 +85,30 @@ public static unsafe class Resident
     public static void Reload()
     {
         var old = cfg;
-        cfg = Settings.Load(); art.Use(cfg.Animal); lastDraw = double.MinValue;
+        cfg = Settings.Load(); lastDraw = double.MinValue; bool none = art == null;
+        if (!Store.Has(cfg.Animal)) { if (!cfg.Fresh) Fetch(); } // 還沒選過就先等使用者選
+        else if (art == null) art = new(cfg.Animal); else art.Use(cfg.Animal);
         if (old.Free != cfg.Free) { ReleaseCapture(); brain.Release(); Mode(); fast = true; }
-        if (on && (old.Marker != cfg.Marker || old.Free != cfg.Free)) ApplyCursor();
+        if (on && (old.Marker != cfg.Marker || old.Free != cfg.Free || none && art != null)) { fast = true; ApplyCursor(); }
     }
 
-    static void ApplyCursor() { if (testing) return; if (cfg.Free) SystemCursor.Restore(); else SystemCursor.Apply(cfg.Marker); }
+    // 選到的動物還沒有圖：交給獨立程序下載，好了會傳來 MsgReload。這段時間原本的動物照常活動
+    static void Fetch()
+    {
+        if (testing || Fetching && fetching == cfg.Animal.Id) return;
+        fetch?.Dispose(); fetching = cfg.Animal.Id; fetch = Program.Start("--fetch " + fetching); nextFetch = clock.Elapsed.TotalSeconds + 300;
+    }
+    static bool Fetching => fetch is { HasExited: false };
+
+    // 偶爾要做的事：下載失敗時重試、檢查更新
+    static void Chores(double now)
+    {
+        if (testing) return;
+        if (now > nextFetch) { nextFetch = now + 300; if (!cfg.Fresh && !Store.Has(cfg.Animal)) Fetch(); }
+        if (now > nextUpdate) { nextUpdate = now + (cfg.Test ? 1800 : 21600); if (cfg.Update) Program.Launch("--update"); }
+    }
+
+    static void ApplyCursor() { if (testing) return; if (cfg.Free || art == null) SystemCursor.Restore(); else SystemCursor.Apply(cfg.Marker); }
 
     static void Switch(bool value)
     {
@@ -101,7 +121,7 @@ public static unsafe class Resident
     static void Frame(double now)
     {
         double dt = now - last;
-        if (dt < .004) return;
+        if (art == null || dt < .004) return;
         last = now;
         var ci = new CURSORINFO { Size = sizeof(CURSORINFO) };
         if (!GetCursorInfo(ref ci)) { fast = false; return; } // 鎖定畫面等情況拿不到鼠標
@@ -183,7 +203,7 @@ public static unsafe class Resident
             case MsgReload: Reload(); return 0;
             case MsgToggle: Switch(!on); return 0;
             case MsgQuit: Quit(); return 0;
-            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0) | (cfg.Free ? 8 : 0);
+            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0) | (cfg.Free ? 8 : 0) | (Fetching ? 16 : 0);
             case MsgTray:
                 if (l == 0x203) OpenSettings(); else if (l == 0x205) Menu();
                 return 0;

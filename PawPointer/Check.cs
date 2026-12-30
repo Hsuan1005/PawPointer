@@ -122,7 +122,7 @@ static class Check
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
         FreeWindow();
         Resident.EndTest(); mine.Save();
-        Shaking(); Woozy(); Rolling(); Follow();
+        Updates(); Shaking(); Woozy(); Rolling(); Follow();
         Boot();
         Animals();
         Window(png);
@@ -204,7 +204,7 @@ static class Check
     // 動物的動作圖：每個動作都找得到圖、會動、轉向後左右相反、反覆繪製不漏記憶體
     static unsafe void Sprite(Animal animal)
     {
-        const int n = 90; var r = new Gfx.Renderer(animal); var art = r.Art; Is($"{animal.Name}的圖從程式檔讀取，不佔記憶體", art.OnDisk);
+        const int n = 90; var r = new Gfx.Renderer(animal); var art = r.Art; Is($"{animal.Name}的圖和清單的雜湊值相同", Download.HashOf(Store.PathOf(animal)) == Store.Known[animal.Id]);
         var px = new uint[n * n]; var back = new uint[n * n];
         var few = new List<string>(); var few2 = new List<string>(); int edge = 0;
         foreach (Act a in Enum.GetValues(typeof(Act)))
@@ -304,6 +304,31 @@ static class Check
         Is("切回跟著鼠標：從原地跑過去，不會瞬移", jump < 60 && Math.Abs(b.X - 300) + Math.Abs(b.Y - 300) < 90, $"每格最多 {jump:0} px");
         x = b.X; y = b.Y; b.Roam(1 / 60.0, 5, 5, n, 0, 0, 1920, 1040); Is("切到自由走動：從原地開始", Math.Abs(b.X - x) + Math.Abs(b.Y - y) < 3);
         b.Roam(1 / 60.0, 5, 5, n, 0, 0, 200, 200); Is("螢幕變小時回到畫面內", b.X < 200 && b.Y < 200);
+    }
+
+    // 下載與更新：用本機資料夾代替網站，在暫存資料夾裡做，不動到真正的程式
+    static void Updates()
+    {
+        string root = Store.Root, site = Download.Site, tmp = Path.Combine(Path.GetTempPath(), "PawPointer.Check" + Process.GetCurrentProcess().Id), web = Path.Combine(tmp, "web"), app = Path.Combine(tmp, "app");
+        try
+        {
+            foreach (var d in new[] { "download/test", "download/animals", "latest/download" }) Directory.CreateDirectory(Path.Combine(web, d)); Directory.CreateDirectory(app);
+            Download.Site = new Uri(web + Path.DirectorySeparatorChar).AbsoluteUri; Store.Root = app; string At(string f) => Path.Combine(web, f); string exe = Path.Combine(app, "PawPointer.exe"), fresh = Path.Combine(app, "PawPointer.new.exe");
+            File.WriteAllText(exe, "舊版"); File.WriteAllText(At("download/test/PawPointer.exe"), "新版"); File.WriteAllText(At("pic"), new string('圖', 9999)); string pic = Download.HashOf(At("pic")), ok = Download.HashOf(At("download/test/PawPointer.exe")), file = Store.PathOf("wolf", pic);
+            File.Copy(At("pic"), At("download/animals/" + Store.Name("wolf", pic)));
+            void Manifest(long build, string hash) => File.WriteAllText(At("download/test/manifest.txt"), $"build {build}\nexe {hash}\nwolf {pic}\n");
+            bool Throws(Action a) { try { a(); return false; } catch (Exception e) when (Download.Failed(e)) { return true; } }
+            Manifest(5, ok); Is("沒有更新的版本時不動作", !Update.Prepare(5, true, "wolf", fresh) && !Update.Prepare(9, true, "wolf", fresh) && !File.Exists(fresh));
+            Is("新版和目前動物的新圖一起下載", Update.Prepare(4, true, "wolf", fresh) && File.ReadAllText(fresh) == "新版" && Download.HashOf(file) == pic && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 1);
+            Update.Swap(exe, fresh); string old = Path.Combine(app, "PawPointer.old.exe"); Is("換上新版，舊版改名留著", File.ReadAllText(exe) == "新版" && File.ReadAllText(old) == "舊版" && !File.Exists(fresh));
+            Is("換不成時改回原本的程式", Throws(() => Update.Swap(exe, fresh)) && File.ReadAllText(exe) == "新版");
+            Manifest(6, pic); Is("內容和說明檔不符的程式不會換上", Throws(() => Update.Prepare(5, true, "wolf", fresh)) && !File.Exists(fresh));
+            File.WriteAllText(At("download/test/manifest.txt"), "<html>登入</html>"); Is("連到登入頁之類的假網頁時不更新", Throws(() => Update.Prepare(5, true, "wolf", fresh)));
+            File.Delete(At("download/test/manifest.txt")); Is("連不上時算失敗，之後再試", Throws(() => Update.Prepare(5, true, "wolf", fresh)));
+            string mine = Path.Combine(app, "animals", "我的檔案.sprites"), part = Store.PathOf(Animal.All[0]) + ".100.part"; File.WriteAllText(mine, ""); File.WriteAllText(part, new string('x', 25)); double half = Store.Progress(Animal.All[0]); Store.Tidy();
+            Is("用不到的舊圖和舊程式會清掉，不碰別的檔案", !File.Exists(file) && !File.Exists(Path.Combine(app, "PawPointer.old.exe")) && File.Exists(mine) && File.Exists(part) && File.Exists(exe)); Is("看得到下載進度", half == .25, half);
+        }
+        finally { Store.Root = root; Download.Site = site; try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }
 
     // 搖一下不會暈，連續搖夠久才會；中間停一下就重新算
@@ -630,8 +655,8 @@ static class Check
     // 選動物：清單和內嵌的圖一一對應、設定記得住、切換後立刻換圖、來回切換不漏記憶體
     static void Animals()
     {
-        var files = typeof(Check).Assembly.GetManifestResourceNames().Where(f => f.EndsWith(".sprites")).OrderBy(f => f); var list = Animal.All.Select(a => a.Id + ".sprites").OrderBy(f => f);
-        Is("動物清單和動作圖一一對應", files.SequenceEqual(list), string.Join(" ", files));
+        var names = typeof(Check).Assembly.GetManifestResourceNames(); var list = Animal.All.Select(a => a.Id).OrderBy(f => f);
+        Is("動物清單、動作圖、小圖一一對應", Store.Known.Keys.OrderBy(f => f).SequenceEqual(list) && names.Where(f => f.EndsWith(".png")).OrderBy(f => f).SequenceEqual(list.Select(f => f + ".png")), string.Join(" ", Store.Known.Keys));
         Is("各種動物的影格排法相同", Animal.All.All(a => { using var s = new Sprites(a); return Enumerable.Range(0, 800).All(i => { var p = new Pose((Act)(i % 9), i * .3, i, i % 9 / 9.0, i * 7, i % 31 / 10.0, i % 3); return s.Frame(p) == frames.Frame(p); }); }));
         var keep = Settings.Load(); var me = Process.GetCurrentProcess(); bool ok = true;
         void Pick(Animal a) { new Settings { Animal = a, Size = keep.Size, Marker = keep.Marker, Outline = keep.Outline }.Save(); Resident.Reload(); ok &= Resident.CurrentAnimal == a && Settings.Load().Animal == a; }

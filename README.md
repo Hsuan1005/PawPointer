@@ -38,9 +38,15 @@
 
 在設定裡勾選「開機自動啟動」，登入 Windows 後動物就會自己出來。要刪除程式時，先取消勾選再刪除檔案。
 
+## 下載與更新
+
+到[發布頁面](https://github.com/Hsuan1005/PawPointer/releases/latest)下載 `PawPointer.exe`，放進一個固定的資料夾再執行。第一次選到的動物會自動下載，每隻約 65～85 MB，放在旁邊的 `animals` 資料夾。要搬動程式時，整個資料夾一起搬。
+
+之後有新版會自動下載並換上，可以在設定裡關掉。勾選「也收測試版」會收到每一次修改。不能上網的電腦請下載 `PawPointer-full.zip`。
+
 ## 系統需求
 
-Windows 10（1903 以後）或 Windows 11，不需要另外安裝執行環境。程式只會暫時替換鼠標圖案，結束時會還原。
+Windows 10（1903 以後）或 Windows 11，不需要另外安裝執行環境；第一次選動物和更新時需要網路。程式只會暫時替換鼠標圖案，結束時會還原。
 
 ## 自己建置
 
@@ -51,7 +57,13 @@ cd PawPointer
 dotnet build -c Release
 ```
 
-完成後執行 `PawPointer/bin/Release/net48/PawPointer.exe`。加上 `--check 報告.png` 可以跑自動檢查。
+完成後執行 `PawPointer/bin/Release/net48/PawPointer.exe`。加上 `--check 報告.png` 可以跑自動檢查。自行建置的版本不會自動更新。
+
+## 發布
+
+每次上傳程式碼，GitHub 會自動建置、檢查(`.github/`)，通過後放到測試版，開啟「也收測試版」的電腦半小時內會更新。
+
+要發布正式版：把 `PawPointer.csproj` 的 `Version` 加大、改好 `RELEASE.md` 的說明，再合併到 `main`。
 
 ## 重新產生動作圖
 
@@ -71,7 +83,8 @@ cp dist/wolf.sprites ../PawPointer/animals/
 1. 仿照 `Wolf3D/wolf.mjs`(從頭寫) 或 `shiba.mjs`(沿用 `pup.mjs` 的幼犬體型，只寫耳朵、尾巴、毛色) 新增 `<動物>.mjs`，寫頭、軀幹、尾巴的形狀與毛色。
 2. 在裡面的 `shape` 填身材：腿長、腳距、腿的粗細、尾巴的長度與樣子(翹高、垂下或捲起)。各項說明在 `actions.mjs`。
 3. `node build.mjs <動物>` 看模型，`bash sprites.sh <動物> <暫存資料夾>` 產生全部動作。
-4. 把 `dist/<動物>.sprites` 複製到 `PawPointer/animals/`，再到 `PawPointer/Animal.cs` 加一行代號與名稱，選擇畫面就會出現牠。
+4. 把 `dist/<動物>.sprites` 複製到 `PawPointer/animals/`(單檔要小於 100 MB)，到 `PawPointer/Animal.cs` 加一行代號與名稱。
+5. 建置後執行 `PawPointer.exe --thumbs <PawPointer/animals 的完整路徑>` 產生卡片小圖，再建置一次，選擇畫面就會出現牠。
 
 | 檔案 | 內容 |
 |---|---|

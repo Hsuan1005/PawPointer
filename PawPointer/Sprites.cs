@@ -1,7 +1,7 @@
 using System.IO.Compression;
 namespace PawPointer;
 
-/// 用 3D 模型預先拍好的動作圖。圖留在程式檔裡，需要哪一格才解開哪一格，只保留目前這格，所以幾乎不佔記憶體。
+/// 用 3D 模型預先拍好的動作圖。圖留在硬碟上，需要哪一格才解開哪一格，只保留目前這格，所以幾乎不佔記憶體。
 /// 檔案由 Wolf3D/sprites.sh 產生；每格 200x200 畫布，面向左邊。
 public sealed unsafe class Sprites : IDisposable
 {
@@ -11,7 +11,7 @@ public sealed unsafe class Sprites : IDisposable
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
     enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy, SitDownShut, HeadShake, Sneeze, DigIn, Dig, BiteIn, Bite } // 檔案裡的順序
     const double Wag = Brain.Wag;
-    readonly Stream file; readonly long start; // 圖在程式檔裡的位置
+    readonly Stream file;
     readonly int[] first, count, dirs, offset;
     readonly byte[] row = new byte[5 * Size], head = new byte[8];
     int current = -1; bool edged;
@@ -19,37 +19,14 @@ public sealed unsafe class Sprites : IDisposable
     public void Dispose() => file.Dispose();
     public Sprites(Animal animal)
     {
-        Animal = animal; string id = animal.Id;
-        var all = typeof(Sprites).Assembly.GetManifestResourceStream(id + ".sprites") ?? throw new FileNotFoundException(id);
-        file = FromDisk(all, out start) ?? all;
-        file.Position = start;
+        Animal = animal;
+        file = new FileStream(Store.PathOf(animal), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); // 直接讀硬碟，圖再大也不佔記憶體
         using var r = new BinaryReader(file, System.Text.Encoding.UTF8, true);
         int n = r.ReadInt32(); first = new int[Kinds]; count = new int[Kinds]; dirs = new int[Kinds];
         for (int i = 0; i < Kinds; i++) { first[i] = r.ReadInt32(); count[i] = r.ReadInt32(); dirs[i] = r.ReadInt32(); }
         offset = new int[n + 1];
         for (int i = 0; i < offset.Length; i++) offset[i] = r.ReadInt32();
     }
-
-    /// 內嵌的圖會隨程式載入記憶體，用過的部分會一直佔著；改成直接讀程式檔，幾十 MB 的圖就不佔記憶體
-    static Stream? FromDisk(Stream all, out long at)
-    {
-        at = 0;
-        if (all is not UnmanagedMemoryStream u) return null;
-        byte* p = u.PositionPointer, m = (byte*)Native.GetModuleHandle(null), pe = m + *(int*)(m + 0x3C), sec = pe + 24 + *(ushort*)(pe + 20);
-        long rva = p - m;
-        for (int i = 0; i < *(ushort*)(pe + 6); i++, sec += 40)
-        {
-            uint size = *(uint*)(sec + 16), va = *(uint*)(sec + 12);
-            if (rva < va || rva + all.Length > (long)va + size) continue;
-            at = rva - va + *(uint*)(sec + 20);
-            var f = new FileStream(typeof(Sprites).Assembly.Location, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            f.Position = at; // 核對開頭，不符就退回原本的讀法
-            for (int k = 0; k < 64; k++) if (f.ReadByte() != p[k]) { f.Dispose(); at = 0; return null; }
-            return f;
-        }
-        return null;
-    }
-    public bool OnDisk => file is FileStream;
 
     /// 拍地的影格：抬手 0-1、舉高 2-3、拍下 4-5、壓在地上 6、收回 7-9
     static readonly double[] beats = [.02, .04, .06, .1, .115, Brain.Contact, .22, .28, .34];
@@ -130,7 +107,7 @@ public sealed unsafe class Sprites : IDisposable
     void Load(int f, bool outline)
     {
         for (int y = Y; y < Y + H; y++) Array.Clear(Pixels, (y + Pad) * Side + X + Pad, W);
-        file.Position = start + offset[f];
+        file.Position = offset[f];
         for (int got = 0; got < 8; ) got += file.Read(head, got, 8 - got);
         X = head[0]; Y = head[2]; W = head[4]; H = head[6]; // 都小於 256
         using var z = new DeflateStream(file, CompressionMode.Decompress, true);

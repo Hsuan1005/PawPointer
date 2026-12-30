@@ -10,13 +10,32 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('app.ico')">app.ico</ApplicationIcon>
+    <Version>1.6.0</Version>
+    <!-- 自動建置時填入建置時間(yyyyMMddHHmm)；0 = 自行建置，不會自動更新 -->
+    <Build Condition="'$(Build)' == ''">0</Build>
     <StartupObject>PawPointer.Program</StartupObject>
     <DebugType>none</DebugType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <EmbeddedResource Include="animals/*.sprites" LogicalName="%(Filename)%(Extension)" />
+    <!-- 程式只帶清單和小圖，動作圖另外放在 animals 資料夾 -->
+    <EmbeddedResource Include="obj/animals.txt" LogicalName="animals.txt" />
+    <EmbeddedResource Include="animals/*.png" LogicalName="%(Filename)%(Extension)" />
+    <AssemblyMetadata Include="Build" Value="$(Build)" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
+  <!-- 算出每隻動物的圖的雜湊值，寫成清單 -->
+  <Target Name="ListAnimals" BeforeTargets="PrepareForBuild">
+    <ItemGroup><AnimalFile Include="animals/*.sprites" /></ItemGroup>
+    <GetFileHash Files="@(AnimalFile)" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Items" ItemName="Hashed" /></GetFileHash>
+    <ItemGroup>
+      <Listed Include="@(Hashed)"><Hash>$([System.String]::Copy('%(FileHash)').ToLowerInvariant())</Hash><Short>$([System.String]::Copy('%(FileHash)').ToLowerInvariant().Substring(0, 8))</Short></Listed>
+    </ItemGroup>
+    <WriteLinesToFile File="obj/animals.txt" Lines="@(Listed->'%(Filename) %(Hash)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <!-- 放一份在建置結果旁邊，自行建置時不必下載 -->
+  <Target Name="CopyAnimals" AfterTargets="Build" DependsOnTargets="ListAnimals">
+    <Copy SourceFiles="@(Listed)" DestinationFiles="@(Listed->'$(OutDir)animals/%(Filename)-%(Short).sprites')" SkipUnchangedFiles="true" UseHardlinksIfPossible="true" />
+  </Target>
 </Project>
