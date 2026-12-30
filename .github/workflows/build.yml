@@ -28,11 +28,13 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: 檢查
         run: .github/check.ps1
-      - name: 對照 1.5.0
-        run: |
-          gh release download v1.5.0 -p PawPointer.exe -D $env:RUNNER_TEMP/old
-          $p = Start-Process "$env:RUNNER_TEMP/old/PawPointer.exe" "--check $env:RUNNER_TEMP\old.png main" -PassThru; $null = $p.Handle; $p.WaitForExit(300000) | Out-Null
-          Get-Content "$env:RUNNER_TEMP/old.png.txt" -Encoding utf8 | Where-Object { $_ -match 'FAIL|滑鼠|INFO' } | ForEach-Object { Write-Host "::notice::1.5.0 $_" }
+      - name: 留下設定視窗的截圖
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: settings
+          path: ${{ runner.temp }}/*.png
+          retention-days: 7
       - name: 發布
         run: .github/publish.ps1
       - name: 用舊版實際更新一次
