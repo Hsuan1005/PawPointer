@@ -14,7 +14,7 @@ public static unsafe class Resident
 
     static readonly WndProc proc = Proc; // 保留參考，避免被回收
     static readonly Stopwatch clock = Stopwatch.StartNew();
-    static readonly Renderer art = new();
+    static readonly Renderer art = new(Settings.Load().Animal);
     static readonly uint taskbar = RegisterWindowMessage("TaskbarCreated");
     static Settings cfg = new();
     static Brain brain = new();
@@ -26,7 +26,7 @@ public static unsafe class Resident
 
     public static Func<double, (int X, int Y)>? Fake; // 測試用的假鼠標位置
     public static int Draws => draws; public static int Loops;
-    public static Act CurrentAct => brain.Act;
+    public static Act CurrentAct => brain.Act; public static Animal CurrentAnimal => art.Art.Animal;
 
     static void Create()
     {
@@ -73,10 +73,10 @@ public static unsafe class Resident
     }
     static void Wait(uint ms) => MsgWaitForMultipleObjectsEx(0, 0, ms, 0x04FF, 4);
 
-    static void Reload()
+    public static void Reload()
     {
         var old = cfg.Marker;
-        cfg = Settings.Load(); lastDraw = double.MinValue;
+        cfg = Settings.Load(); art.Use(cfg.Animal); lastDraw = double.MinValue;
         if (on && old != cfg.Marker) ApplyCursor();
     }
 
@@ -114,7 +114,7 @@ public static unsafe class Resident
 
         int x = (int)Math.Round(brain.X - s / 2.0), y = (int)Math.Round(brain.Y - s / 2.0);
         // 換到下一格圖就立刻重畫；其他只有特效、睡覺的呼吸需要定時畫，站著坐著完全不必
-        var pose = brain.Pose; int frame = Sprites.Wolf.Frame(PetArt.Mirror(pose, brain.FaceRight));
+        var pose = brain.Pose; int frame = art.Art.Frame(PetArt.Mirror(pose, brain.FaceRight));
         double gap = act is Act.Swat or Act.Dizzy ? .015 : act == Act.Sleep ? .12 : 9;
         if (s != n || frame != drawnFrame || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
         {

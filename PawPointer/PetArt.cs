@@ -7,7 +7,7 @@ public enum Act { Stand, Walk, Swat, Hold, Roll, Dizzy, Sit, Sleep }
 /// Paw: 0 左掌、1 右掌、2 雙掌；Hit: 拍到地面後的進度(0 = 沒有)；DotX,DotY: 鼠標在畫布上的位置；Low: 坐下的過程 0..1(-1 = 不在過程中)；Lie: 躺下的過程，同上；Run: 走(0)到跑(1)；Curl: 站著(0)縮成球(1)的過程，-1 = 已經是球
 public record struct Pose(Act Act, double T, double Phase = 0, double Amount = 0, double Angle = 0, double Turn = .86, int Paw = 0, double Hit = 0, double DotX = 0, double DotY = 0, double Low = -1, double Lie = -1, double Run = 0, double Curl = -1);
 
-/// 畫出小狼與特效。畫布 200x200，預設面向左邊。
+/// 畫出動物與特效。畫布 200x200，預設面向左邊。
 public static unsafe class PetArt
 {
     const uint Ink = 0x24222B, White = 0xFFFFFF;
@@ -21,7 +21,7 @@ public static unsafe class PetArt
         s = Mirror(s, right);
         double ball = s.Act != Act.Roll ? 0 : s.Curl < 0 ? 1 : s.Curl, wide = 40 + 18 * Math.Sin(s.Act == Act.Dizzy ? 1.2 : s.Turn);
         if (shadow) g.Ground(right ? 97 : 103, 157 + 7 * ball, wide + (48 - wide) * ball, 15, 0x1E192D, 70);
-        g.Sprite(Sprites.Wolf, s, outline, right, s.Act == Act.Dizzy ? Math.Sin(s.T * 7) * 5 : 0, s.Act == Act.Sleep && s.Lie < 0 ? 1 + Math.Sin(s.T * 2.2) * .02 : 1, 110, 168);
+        g.Sprite(g.Art, s, outline, right, s.Act == Act.Dizzy ? Math.Sin(s.T * 7) * 5 : 0, s.Act == Act.Sleep && s.Lie < 0 ? 1 + Math.Sin(s.T * 2.2) * .02 : 1, 110, 168);
         if (s.Act == Act.Dizzy)
             for (int i = 0; i < 3; i++) { double a = s.T * 5 + i * Math.PI * 2 / 3, x = 106 + Math.Cos(a) * 44; Star(g, right ? 200 - x : x, 36 + Math.Sin(a) * 11); }
         if (s.Act == Act.Sleep && s.Lie < 0) Zzz(g, s.T, s.Turn, right);

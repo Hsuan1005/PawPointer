@@ -1,4 +1,4 @@
-# python pack.py <份>：把一份大圖切成影格、縮小、加上外框遮罩；python pack.py all：合併成 wolf.sprites 與總覽圖
+# python pack.py <動物> <份>：把一份大圖切成影格、縮小、加上外框遮罩；python pack.py <動物> all：合併成 <動物>.sprites 與總覽圖
 import re,io,json,base64,struct,sys,pickle,glob
 from PIL import Image,ImageFilter,ImageDraw,ImageChops,ImageOps
 N=448; Z=224; R=4.5/200*N; C=90; W=26
@@ -21,9 +21,9 @@ def cell(im,m): # x,y,w,h 各 2 位元組，接著逐列存 B G R A 外框 五�
         for c in sub: raw+=c[y*w:y*w+w]
     z=zlib.compressobj(9,zlib.DEFLATED,-15); return struct.pack('<4h',x0,y0,w,h)+z.compress(bytes(raw))+z.flush()
 
-acts=json.load(open('tmp/acts.json'))
-if sys.argv[1]!='all':
-    d=f'tmp/p{sys.argv[1]}/'; h=open(d+'dom.html',encoding='utf-8').read(); m=re.search(r'id="png">([A-Za-z0-9+/=]+)<',h)
+NAME=sys.argv[1]; T=f'tmp/{NAME}/'; acts=json.load(open(T+'acts.json'))
+if sys.argv[2]!='all':
+    d=f'{T}p{sys.argv[2]}/'; h=open(d+'dom.html',encoding='utf-8').read(); m=re.search(r'id="png">([A-Za-z0-9+/=]+)<',h)
     if not m: sys.exit('no image: '+h[:300])
     Image.MAX_IMAGE_PIXELS=None; big=Image.open(io.BytesIO(base64.b64decode(m[1]))).convert('RGBA'); info=json.load(open(d+'scene.json')); out=[]
     for i,f in enumerate(info['frames']):
@@ -36,11 +36,11 @@ if sys.argv[1]!='all':
     pickle.dump(out,open(d+'out.pkl','wb'))
 else:
     fr=[]
-    for k in range(len(glob.glob('tmp/p*/scene.json'))): fr+=pickle.load(open(f'tmp/p{k}/out.pkl','rb'))
+    for k in range(len(glob.glob(T+'p*/scene.json'))): fr+=pickle.load(open(f'{T}p{k}/out.pkl','rb'))
     shown=[i for i,f in enumerate(fr) if f]; sheet=Image.new('RGB',(C*W,C*((len(shown)+W-1)//W)),(185,205,198)); d=ImageDraw.Draw(sheet)
     for n,i in enumerate(shown):
         im=Image.frombytes('RGBA',(C,C),fr[i][1]); x,y=n%W*C,n//W*C; sheet.paste(im,(x,y),im); a=next(k for k,v in acts.items() if v['start']<=i<v['start']+v['count']*v.get('dirs',1)); d.text((x+3,y+2),f"{a} {i-acts[a]['start']}",fill=(40,40,40))
-    sheet.save('dist/actions.png'); print('frames',len(shown))
+    sheet.save(f'dist/{NAME}_actions.png'); print('frames',len(shown))
     if len(shown)==len(fr):
         blobs=[]; table=[]
         for a in ['Sit','Walk','Stand','SwatL','SwatR','SwatB','Roll','Dizzy','Sleep','Blink','StandBlink','SitDown','LieDown','Jog1','Jog2','Run','Curl']:
@@ -48,4 +48,4 @@ else:
         head=struct.pack('<i',len(blobs))+b''.join(struct.pack('<iii',*t) for t in table); pos=len(head)+4*(len(blobs)+1); off=[]
         for b in blobs: off.append(pos); pos+=len(b)
         off.append(pos)
-        open('dist/wolf.sprites','wb').write(head+struct.pack('<%di'%len(off),*off)+b''.join(blobs)); print('wolf.sprites %d KB'%(pos//1024),'max frame %d KB'%(max(map(len,blobs))//1024))
+        open(f'dist/{NAME}.sprites','wb').write(head+struct.pack('<%di'%len(off),*off)+b''.join(blobs)); print(NAME+'.sprites %d KB'%(pos//1024),'max frame %d KB'%(max(map(len,blobs))//1024))

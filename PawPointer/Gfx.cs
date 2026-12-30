@@ -5,6 +5,10 @@ namespace PawPointer.Gfx;
 public sealed unsafe class Renderer
 {
     uint* dst; int n; double k;
+    public Sprites Art { get; private set; }
+    public Renderer(Animal animal) => Art = new(animal);
+    /// 換一種動物；只留著目前這種，記憶體不會隨動物數量增加
+    public void Use(Animal animal) { if (animal == Art.Animal) return; var old = Art; Art = new(animal); old.Dispose(); }
 
     public void Draw(uint* pixels, int size, Pose pose, bool outline, bool right = false, bool shadow = true)
     {

@@ -5,19 +5,20 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 namespace PawPointer;
 
-/// 顯示小狼的控制項
+/// 顯示動物的控制項
 public unsafe class PetView : FrameworkElement
 {
     Pose pose = new(Act.Sit, 1);
     public bool Outline = true;
-    readonly Gfx.Renderer art = new();
+    Gfx.Renderer? art;
+    public Animal? Animal { get => art?.Art.Animal; set { if (value == null) return; if (art == null) art = new(value); else art.Use(value); InvalidateVisual(); } }
     WriteableBitmap? bmp;
     public void Show(Pose p) { pose = p; InvalidateVisual(); }
     protected override void OnRender(DrawingContext dc)
     {
         double side = Math.Min(ActualWidth, ActualHeight), k = VisualTreeHelper.GetDpi(this).DpiScaleX;
         int n = (int)Math.Round(side * k);
-        if (n <= 0) return;
+        if (n <= 0 || art == null) return;
         if (bmp?.PixelWidth != n) bmp = new WriteableBitmap(n, n, 96, 96, PixelFormats.Pbgra32, null);
         bmp.Lock();
         art.Draw((uint*)bmp.BackBuffer, n, pose, Outline);
@@ -54,6 +55,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        foreach (var a in Animal.All)
+        {
+            var box = new StackPanel(); // 名稱在下、坐著的樣子在上
+            box.Children.Add(new PetView { Width = 176, Height = 176, Margin = new Thickness(-24, -38, -24, -22), Animal = a, Outline = false });
+            box.Children.Add(new TextBlock { Text = a.Name, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
+            var card = new RadioButton { Content = box, Style = (Style)Resources["Card"], GroupName = "animal", IsChecked = a == cfg.Animal };
+            System.Windows.Automation.AutomationProperties.SetName(card, a.Name);
+            card.Checked += (_, _) => { cfg.Animal = a; Changed(); };
+            Cards.Children.Add(card);
+        }
         foreach (var (m, text) in new[] { (Marker.Paw, "腳印"), (Marker.Dot, "圓點"), (Marker.Original, "原本鼠標") })
         {
             var r = new RadioButton { Content = text, FontSize = 13, Style = (Style)Resources["Pill"], Background = new SolidColorBrush(Color.FromRgb(0xDC, 0xE8, 0xE3)), GroupName = "marker", IsChecked = m == cfg.Marker };
@@ -73,7 +84,7 @@ public partial class MainWindow : Window
     void ShowConfig()
     {
         SizeText.Text = $"{cfg.Size:0} px";
-        Preview.Outline = cfg.Outline; Preview.Show(new Pose(Act.Sit, 1));
+        AnimalName.Text = cfg.Animal.Name; Preview.Animal = cfg.Animal; Preview.Outline = cfg.Outline; Preview.Show(new Pose(Act.Sit, 1));
     }
 
     void Changed()

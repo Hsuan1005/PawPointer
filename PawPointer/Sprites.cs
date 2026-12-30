@@ -3,11 +3,9 @@ namespace PawPointer;
 
 /// 用 3D 模型預先拍好的動作圖。圖留在程式檔裡，需要哪一格才解開哪一格，只保留目前這格，所以幾乎不佔記憶體。
 /// 檔案由 Wolf3D/sprites.sh 產生；每格 200x200 畫布，面向左邊。
-public sealed unsafe class Sprites
+public sealed unsafe class Sprites : IDisposable
 {
-    static Sprites? wolf;
-    public static Sprites Wolf => wolf ??= new("wolf");
-
+    public readonly Animal Animal;
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
     const int Kinds = 17;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
@@ -17,8 +15,10 @@ public sealed unsafe class Sprites
     readonly byte[] row = new byte[5 * Size], head = new byte[8];
     int current = -1; bool edged;
 
-    Sprites(string id)
+    public void Dispose() => file.Dispose();
+    public Sprites(Animal animal)
     {
+        Animal = animal; string id = animal.Id;
         var all = typeof(Sprites).Assembly.GetManifestResourceStream(id + ".sprites") ?? throw new FileNotFoundException(id);
         file = FromDisk(all, out start) ?? all;
         file.Position = start;
@@ -29,7 +29,7 @@ public sealed unsafe class Sprites
         for (int i = 0; i < offset.Length; i++) offset[i] = r.ReadInt32();
     }
 
-    /// 內嵌的圖會隨程式載入記憶體，用過的部分會一直佔著；改成直接讀程式檔，十幾 MB 的圖就不佔記憶體
+    /// 內嵌的圖會隨程式載入記憶體，用過的部分會一直佔著；改成直接讀程式檔，幾十 MB 的圖就不佔記憶體
     static Stream? FromDisk(Stream all, out long at)
     {
         at = 0;

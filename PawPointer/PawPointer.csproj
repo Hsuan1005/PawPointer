@@ -16,7 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
-    <EmbeddedResource Include="wolf.sprites" LogicalName="wolf.sprites" />
+    <EmbeddedResource Include="animals/*.sprites" LogicalName="%(Filename)%(Extension)" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
 </Project>

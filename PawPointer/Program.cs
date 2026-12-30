@@ -14,7 +14,7 @@ public static class Program
         {
             case "--watch": Watch(int.Parse(args[1])); return;
             case "--settings": ShowSettings(); return;
-            case "--sheet": Sheet(args[1]); return;
+            case "--sheet": Sheet(args[1], Animal.Find(args.Length > 2 ? args[2] : null)); return;
             case "--bench": Check.Bench(args[1]); return;
             case "--check": RunCheck(args[1]); return;
         }
@@ -44,7 +44,7 @@ public static class Program
     [MethodImpl(MethodImplOptions.NoInlining)] static void RunCheck(string f) => Environment.ExitCode = Check.Run(f);
 
     /// 開發用：把每個動作依時間順序畫成一排，另存圖示底圖
-    static unsafe void Sheet(string file)
+    static unsafe void Sheet(string file, Animal animal)
     {
         const int c = 130, w = 14;
         Func<double, Pose>[] rows = [q => new(Act.Walk, 1, q * 2 * Math.PI), q => new(Act.Walk, 1, q * 2 * Math.PI, 0, 0, q * Math.PI), q => new(Act.Walk, 1, q * 4 * Math.PI, Turn: 1.2, Run: q), q => new(Act.Walk, 1, q * 2 * Math.PI, Turn: 1.2, Run: 1), q => new(Act.Walk, 1, q * 2 * Math.PI, Turn: 2.3, Run: 1), q => new(Act.Stand, q * 3.5), q => new(Act.Sit, 0, Low: q), q => new(Act.Sit, q * 3.5),
@@ -52,7 +52,7 @@ public static class Program
         static Pose Slap(double q, int paw) { double h = (q * Brain.SlapTime - Brain.Contact) / .2; return new(Act.Swat, 1, 0, q, 0, .86, paw, h is > 0 and < 1 ? h : 0); }
         using var sheet = new System.Drawing.Bitmap(c * w, c * rows.Length);
         using var g = System.Drawing.Graphics.FromImage(sheet);
-        var r = new Gfx.Renderer();
+        var r = new Gfx.Renderer(animal);
         g.Clear(System.Drawing.Color.FromArgb(0xB9, 0xCD, 0xC6));
         uint* px = (uint*)Marshal.AllocHGlobal(256 * 256 * 4);
         for (int y = 0; y < rows.Length; y++)

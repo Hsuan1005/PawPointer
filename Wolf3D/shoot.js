@@ -2,23 +2,24 @@
 import * as THREE from 'three';
 import { studio } from './studio.js';
 import bin from './tmp/scene.bin';
-import { index, frames } from './tmp/scene.json';
+import { index, frames, mats, look, bodyMat, parts } from './tmp/scene.json';
 const headPivot = [0, 1.10, 0.05];
 const N = 448, COLS = 16, UP = 0.42; // 俯視角度
 const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false }); r.setSize(N, N, false);
-const scene = new THREE.Scene(), relight = studio(r, scene);
+const scene = new THREE.Scene(), relight = studio(r, scene, look);
 const buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
-const mat = (rough, spec) => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: rough, specularIntensity: spec });
-const clay = mat(0.46, 1), gloss = mat(0.2, 0.4), glow = new THREE.MeshBasicMaterial({ color: '#fff' });
-const geo = {}, make = (n, m) => { if (!geo[n]) { const g = geo[n] = new THREE.BufferGeometry(), o = index[n], f = k => new THREE.BufferAttribute(new Float32Array(buf, ...o[k]), 3); g.setAttribute('position', f('P')); g.setAttribute('normal', f('N')); g.setAttribute('color', f('C')); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, ...o.I), 1)); } return new THREE.Mesh(geo[n], m); };
+// 材質：[名稱, 粗糙度, 自發光, 反光強度]。有第四個通道(A)的網格，凹處的反光也跟著變弱
+const shade = s => { s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directSpecular *= vColor.a; reflectedLight.indirectSpecular *= vColor.a;'); };
+const made = {}, mat = (i, a) => made[i + (a ? 'a' : '')] ??= mats[i][2] ? new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(mats[i][2]) }) : Object.assign(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: mats[i][1], specularIntensity: mats[i][3] }), a ? { onBeforeCompile: shade } : {});
+const geo = {}, make = (n, m) => { if (!geo[n]) { const g = geo[n] = new THREE.BufferGeometry(), o = index[n], f = k => new THREE.BufferAttribute(new Float32Array(buf, ...o[k]), 3); g.setAttribute('position', f('P')); g.setAttribute('normal', f('N')); const C = new Float32Array(buf, ...o.C), A = o.A && new Float32Array(buf, ...o.A); g.setAttribute('color', A ? new THREE.BufferAttribute(Float32Array.from({ length: A.length * 4 }, (_, i) => i % 4 < 3 ? C[(i >> 2) * 3 + i % 4] : A[i >> 2]), 4) : f('C')); g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, ...o.I), 1)); } return new THREE.Mesh(geo[n], mat(m, index[n].A)); };
 const out = document.createElement('canvas'); out.width = N * COLS; out.height = N * Math.ceil(frames.length / COLS); const c = out.getContext('2d');
 frames.forEach((f, i) => {
   if (!f) return;
-  const wolf = new THREE.Group(), hd = new THREE.Group(), inner = new THREE.Group();
+  const pet = new THREE.Group(), hd = new THREE.Group(), inner = new THREE.Group();
   hd.position.set(...f.head.at); hd.rotation.set(f.head.pitch, f.head.yaw, f.head.roll, 'YXZ'); inner.position.set(...headPivot.map(v => -v)); hd.add(inner);
-  inner.add(make('head', clay), make('nose', gloss)); if (f.eye === 'open') inner.add(make('open', gloss), make('lights', glow)); else inner.add(make(f.eye, clay));
-  wolf.add(make('b' + f.body, clay), hd);
-  const root = new THREE.Group(); if (f.about) { wolf.position.set(...f.about.map(v => -v)); root.position.set(...f.about); root.rotation.x = f.spin; } root.add(wolf); scene.add(root);
+  for (const [n, m, eye] of parts) if (!eye || eye === f.eye) inner.add(make(n, m));
+  pet.add(make('b' + f.body, bodyMat), hd);
+  const root = new THREE.Group(); if (f.about) { pet.position.set(...f.about.map(v => -v)); root.position.set(...f.about); root.rotation.x = f.spin; } root.add(pet); scene.add(root);
   root.position.z += f.mid; relight(f.yaw);
   const u = 1 / f.k, YAW = f.yaw, cam = new THREE.OrthographicCamera(-f.x * u, (200 - f.x) * u, f.y * u, (f.y - 200) * u, 0.1, 40);
   cam.position.set(Math.sin(YAW) * 15 * Math.cos(UP), 15 * Math.sin(UP), Math.cos(YAW) * 15 * Math.cos(UP)); cam.lookAt(0, 0, 0);

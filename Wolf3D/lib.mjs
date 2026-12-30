@@ -1,9 +1,7 @@
-// 小狼的造型：形體、顏色、姿勢與網格。build.mjs 輸出模型，sprites.mjs 輸出動作圖
-// 單位：y 向上、z 朝前(臉的方向)，腳底 y=0，全高約 2.34
-import { isMainThread } from 'node:worker_threads';
+// 公版共用：形體工具、四腳骨架、臉部工具、網格。每隻動物的外形檔都從這裡拿東西
+// 單位：y 向上、z 朝前(臉的方向)，腳底 y=0，1 單位 = 草圖 200 像素
 
-// ---------- 可調參數（1 單位 = 草圖 200 像素）----------
-const COLOR = { fur: '#7a4d56', dark: '#49362f', cream: '#e2d2bf', ear: '#b48d8a', gold: '#e0a03a', black: '#030303', white: '#ffffff', line: '#2a1a1c' };
+const COLOR = {}; // 色名對應的顏色，由各動物的外形檔填入
 
 // ---------- 基本形體 (SDF) ----------
 const len = Math.hypot, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -39,43 +37,13 @@ const tri = (x, y, v) => { // 平面三角形的距離
   for (let i = 0; i < 3; i++) { const [ax, ay] = v[i], [bx, by] = v[(i + 1) % 3], ex = bx - ax, ey = by - ay, wx = x - ax, wy = y - ay, t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey)); d = Math.min(d, len(wx - ex * t, wy - ey * t)); if (ex * wy - ey * wx < 0) in_ = false; }
   return in_ ? -d : d;
 };
-const plate = (d2, z, h, e) => { const a = d2 + e, b = Math.abs(z) - h + e; return Math.min(Math.max(a, b), 0) + len(Math.max(a, 0), Math.max(b, 0)) - e; };
-
-// ---------- 頭 ----------
-const EC = Math.cos(0.471), ES = Math.sin(0.471), earUV = p => [p[0] * EC - p[2] * ES, p[1], p[0] * ES + p[2] * EC]; // 耳朵朝外側轉 27 度
-const EARIN = [[0.468, 1.970], [0.396, 2.340], [0.226, 2.165]]; // 耳窩的形狀，照草圖正面與側面描
-const earIn = q => tri(q[0], q[1], EARIN) - 0.034, earFloor = q => 0.360 - q[2];
-const earCut = q => smax(earIn(q), earFloor(q), 0.10);
-const ear = p => { const q = earUV(p); return sweep([q[0], q[1], q[2] * 1.3], t => [bez2(0.354, 0.346, 0.413, t), bez2(1.95, 2.20, 2.385, t), 1.3 * mix(0.290, 0.376, t)], t => 0.254 - 0.02 * t - 0.134 * t ** 2.2).d; };
-const EX = 0.334, EY = 1.608, PHI = 0.41, HC = Math.cos(PHI), HS = Math.sin(PHI); // 眼睛的位置與朝向
-const skull = p => {
-  let d = ell([p[0], p[1], p[2] + 0.052 * Math.exp(-(((Math.abs(p[0]) - 0.38) / 0.23) ** 2) - ((p[1] - 1.58) / 0.24) ** 2) * step(0.1, 0.6, p[2])], [0, 1.65, 0.17], [0.675, 0.605, 0.595]); // 眼窩略往後退，額頭中央維持飽滿
-  d = smin(d, ell(p, [0, 1.36, 0.15], [0.695, 0.335, 0.48]), 0.12);
-  const x = Math.abs(p[0]) - EX, r = len(x / 0.165, (p[1] - EY) / 0.17); // 眼窩：眼睛底下的臉是朝外側轉的平面
-  d = smax(d, x * HS + (p[2] - 0.620) * HC - 0.14 * Math.max(0, r - 0.95), 0.03);
-  d = smin(d, ell(p, [0, 1.305, 0.525], [0.40, 0.245, 0.415]), 0.12);
-  return smin(d, cone(p, [0, 1.520, 0.66], [0, 1.448, 0.878], 0.095, 0.068), 0.08); // 鼻樑：窄而挺
-};
-const head = p0 => {
-  const p = abs(p0); let d = skull(p);
-  d = smin(d, cone(p, [0.47, 1.68, 0.02], [0.750, 1.522, -0.04], 0.17, 0.055), 0.10);
-  d = smin(d, cone(p, [0.44, 1.32, 0.04], [0.735, 1.362, -0.02], 0.228, 0.055), 0.10);
-  return smax(smin(d, ear(p), 0.13), -earCut(earUV(p)), 0.03);
-};
 const curve = (pts, x) => { // 平滑通過各點的曲線
   let i = 0; while (i < pts.length - 2 && x > pts[i + 1][0]) i++;
   const m = j => j <= 0 || j >= pts.length - 1 ? 0 : (pts[j + 1][1] - pts[j - 1][1]) / (pts[j + 1][0] - pts[j - 1][0]);
   const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], h = x1 - x0, t = clamp((x - x0) / h), t2 = t * t, t3 = t2 * t;
   return (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * h * m(i) + (3 * t2 - 2 * t3) * y1 + (t3 - t2) * h * m(i + 1);
 };
-const LIP = [[0, 1.47], [0.15, 1.464], [0.23, 1.436], [0.31, 1.402], [0.385, 1.388], [0.45, 1.402], [0.53, 1.434], [0.60, 1.444], [0.9, 1.43]];
-const headPaint = [
-  ['dark', p => { const x = Math.abs(p[0]); return Math.min((p[1] - 2.15) - (0.69 - x) * 0.57, x - 0.2); }],
-  ['ear', p => { const q = abs(p); const w = earUV(q); return Math.min(0.004 - earIn(w), 0.075 - earFloor(w)); }],
-  ['cream', p => smin(curve(LIP, Math.abs(p[0])) - p[1], (p[2] - 0.32 - 2.2 * (p[1] - 1.28) ** 2) * 0.9, 0.13)],
-];
-
-// ---------- 身體、腿、尾巴 ----------
+// ---------- 四腳骨架 ----------
 const pit = (y, z, a) => { const c = Math.cos(a), s = Math.sin(a); return [y * c - z * s, y * s + z * c]; }; // 前後俯仰，正值為抬頭
 const toe = q => q[2] < 0.05 ? 0 : (Math.exp(-(((q[0] + 0.051) / 0.028) ** 2)) + Math.exp(-(((q[0] - 0.051) / 0.028) ** 2))) * step(0.09, 0.15, q[2]) * step(-0.14, -0.09, q[1]) * (1 - step(-0.02, 0.05, q[1])); // 淺淺的趾痕
 const paw = (p, L) => { const [y, z] = pit(p[1] - L.A[1], p[2] - L.A[2], L.ph || 0); return [p[0] - L.A[0], y, z]; };
@@ -84,7 +52,7 @@ const limb = (p, L) => { // 腿與腳掌：H 髖/肩，A 腳踝，ph 腳掌俯�
   const q = paw(p, L);
   return smin(c, smax(ell(q, [0, -0.055, 0.035], [0.153, 0.145, 0.180]) + 0.012 * toe(q), -0.14 - q[1], 0.05), 0.06);
 };
-// 站姿；其他動作只要改這些數值。th 為身體俯仰，hip 為臀部位置，tail 為尾巴曲線的四個控制點
+// 骨架的標準站姿；動作只改這些數值。th 為身體俯仰，hip 為臀部位置，tail 為尾巴曲線的四個控制點
 const STAND = {
   th: 0, hip: [0, 0.77, -0.55], stand: true, ground: true,
   legs: [[1, 0.115], [-1, 0.115], [1, -0.74], [-1, -0.74]].map(([s, z]) => ({ H: [s * 0.315, 0.55, z - 0.02], A: [s * 0.315, 0.14, z] })),
@@ -95,45 +63,35 @@ const STAND = {
 const headPivot = [0, 1.10, 0.05]; // 頭部旋轉的中心
 const turn = (a, b, t) => [a * Math.cos(t) - b * Math.sin(t), a * Math.sin(t) + b * Math.cos(t)];
 const toHead = (p, h) => { let x = p[0] - h.at[0], y = p[1] - h.at[1], z = p[2] - h.at[2]; [z, x] = turn(z, x, -h.yaw); [y, z] = turn(y, z, -h.pitch); [x, y] = turn(x, y, -h.roll); return [x + headPivot[0], y + headPivot[1], z + headPivot[2]]; };
-function pose(P) {
+// 把外形套到骨架上：rig(外形)(姿勢) → 可以拿去做網格的身體
+// 外形：torso(o, a) 軀幹(o 為身體座標，a 為左右對稱後)；tailR/tailW 尾巴粗細與扁平；head 頭；paint(P, X) 色塊
+// 可省略：extra(p, L, i) 腿上多出的形體、carve(p, P) 表面的淺溝、soft/blend 各部位的銜接圓滑度、center 頭的中心
+const rig = A => P => {
+  const B = { thigh: 0.12, extra: 0.08, tail: 0.035, ...A.blend, leg: P.soft || A.soft || 0.13 };
   const local = p => { const [y, z] = pit(p[1] - P.hip[1], p[2] - P.hip[2], P.th); return [p[0] - P.hip[0], y + 0.77, z - 0.55]; };
   const [t0, t1, t2, t3] = P.tail, TC = t => [bez3(t0[0], t1[0], t2[0], t3[0], t), bez3(t0[1], t1[1], t2[1], t3[1], t), bez3(t0[2], t1[2], t2[2], t3[2], t)];
-  const tail = p => sweep(p, TC, t => 0.09 + 0.078 * step(0, 0.62, t) - 0.036 * clamp((t - 0.6) / 0.4) ** 2, t => 0.8 + 0.2 * step(0.6, 1, t));
-  const tailTip = p => { // 尾尖的花邊：繞著尾巴一圈的小波浪
-    const { t } = tail(p), c = TC(t), e = TC(t + 0.01), dy = e[1] - c[1], dz = e[2] - c[2], a = Math.atan2((p[0] - c[0]) * 0.8, ((p[1] - c[1]) * -dz + (p[2] - c[2]) * dy) / (len(dy, dz) || 1));
-    return t - 0.80 + 0.045 * Math.cos(a) + 0.032 * Math.abs(Math.cos(a * 3));
-  };
+  const tail = p => sweep(p, TC, A.tailR, A.tailW);
   const legs = p => Math.min(...P.legs.map(L => limb(p, L)));
+  const inHead = p => toHead(p, P.head);
   const body = p => {
     const o = local(p), a = abs(o); let d;
     const curl = P.ball ? P.curl ?? 1 : 0; // 0 = 平常的身體，1 = 縮成球，中間是過程
-    if (curl < 1) {
-      d = cone([a[0] / 1.2, a[1], a[2]], [0, 0.775, 0.045], [0, 0.77, -0.55], 0.425, 0.42);
-      d = smin(d, ell(a, [0, 1.0, 0.09], [0.41, 0.26, 0.375]), 0.10); // 脖子
-      d = smin(d, ell(a, [0, 0.60, -0.33], [0.36, 0.28, 0.42]), 0.10); // 肚子微微下垂
-    }
+    if (curl < 1) d = A.torso(o, a);
     if (curl) { const e = ell(o, [0, 0.77, -0.30], P.ball); d = curl < 1 ? mix(d, e, curl) : e; }
-    for (const t of P.thighs) { const [y, z] = pit(p[1] - t.c[1], p[2] - t.c[2], t.ph || 0); d = smin(d, ell([p[0] - t.c[0], y, z], [0, 0, 0], t.r), 0.12); }
-    for (const L of P.legs) d = smin(d, limb(p, L), P.soft || 0.13);
-    d = smin(d, tail(p).d, 0.035);
+    for (const t of P.thighs) { const [y, z] = pit(p[1] - t.c[1], p[2] - t.c[2], t.ph || 0); d = smin(d, ell([p[0] - t.c[0], y, z], [0, 0, 0], t.r), B.thigh); }
+    if (A.extra) P.legs.forEach((L, i) => { const e = A.extra(p, L, i); if (e < 1) d = smin(d, e, B.extra); });
+    for (const L of P.legs) d = smin(d, limb(p, L), B.leg);
+    if (A.carve) d += A.carve(p, P);
+    d = smin(d, tail(p).d, B.tail);
     return P.ground ? smax(d, -p[1], 0.05) : d;
   };
-  const chest = o => { const y = o[1], w = curve([[0.30, 0.10], [0.42, 0.24], [0.55, 0.305], [0.74, 0.335], [0.92, 0.305], [1.04, 0.27], [1.3, 0.25]], y); return Math.min((w - Math.abs(o[0])) * 0.8, o[2] - 0.1, y - 0.25); };
-  const paint = P.stand ? [
-    ['cream', p => chest(local(p))],
-    ['cream', p => { const o = local(p); return Math.min(0.415 - o[1] - 0.25 * (o[2] + 0.33) ** 2, 0.29 - Math.abs(o[0]), o[2] + 0.66, o[1] - 0.27, legs(p) - 0.05); }],
-  ] : [
-    ['cream', p => { const o = local(p); return Math.min((0.30 - Math.abs(o[0])) * 0.8, smax(o[2] - 0.12, 0.50 - o[1], 0.1), o[2] + 0.72); }],
-    ['fur', p => 0.022 - legs(p)],
-  ];
-  paint.push(['dark', p => inEll(local(p), [0, 1.19, -0.50], [0.47, 0.27, 0.34])]);
-  if (!P.stand) paint.push(['fur', p => 0.02 - tail(p).d]);
-  for (const L of P.legs) paint.push(['dark', p => Math.min(0.07 - paw(p, L)[1], 0.03 - limb(p, L))]);
-  paint.push(['dark', p => Math.min(0.03 - tail(p).d, tailTip(p))]);
-  const scene = p => { const b = Math.min(body(p), P.ground ? p[1] + 0.02 : 9), h = toHead(p, P.head); return len(h[0], h[1] - 1.65, h[2] - 0.2) < 1.7 ? Math.min(b, head(h)) : b; };
-  return { body, paint, scene, toes: p => Math.max(...P.legs.map(L => toe(paw(p, L)))) };
-}
+  const C = A.center || [0, 1.65, 0.2];
+  const scene = p => { const b = Math.min(body(p), P.ground ? p[1] + 0.02 : 9), h = inHead(p); return len(h[0] - C[0], h[1] - C[1], h[2] - C[2]) < 1.7 ? Math.min(b, A.head(h)) : b; };
+  const X = { local, tail, TC, legs, inHead };
+  return { body, scene, ...X, paint: A.paint(P, X), toes: A.toes === false ? () => 0 : p => Math.max(...P.legs.map(L => toe(paw(p, L)))) };
+};
 const inEll = (p, c, r) => (1 - len((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])) * Math.min(...r);
+
 // ---------- 網格：surface nets → 貼合表面 → 沿色塊邊界切割 ----------
 const grad = (f, p) => {
   const e = 1e-3, g = [0, 1, 2].map(i => { const a = [...p], b = [...p]; a[i] += e; b[i] -= e; return f(a) - f(b); });
@@ -193,26 +151,17 @@ function pack(parts, normal, ao) {
 const shadeAt = (p, n, { scene, toes }) => { let o = 0; for (const [h, w] of [[0.05, 2.2], [0.12, 1.5], [0.24, 1.0], [0.42, 0.5]]) o += Math.max(0, h - scene(p.map((v, i) => v + n[i] * h))) * w; return (1 - 0.62 * Math.min(1, o * 1.15)) * (1 - 0.24 * toes(p)); };
 const lin = h => [1, 3, 5].map(i => { const v = parseInt(h.substr(i, 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
 
-// ---------- 眼睛：貼著頭部弧面的圓頂 ----------
-function dome(c, n, r, h, color) {
-  const up = [0, 1, 0], x = norm3(cross(up, n)), y = cross(n, x), R = 20, S = 56, parts = [], nn = new Map(), g = [];
-  for (let i = 0; i <= R; i++) { g.push([]); for (let j = 0; j < S; j++) {
-    const q = i === 0 ? 0 : i / R, a = j / S * 2 * Math.PI, u = q * Math.cos(a), v = q * Math.sin(a), w = Math.sqrt(Math.max(0, 1 - q * q * 0.98)) - 0.9 * step(0.88, 1, q);
-    const p = c.map((m, k) => m + x[k] * u * r + y[k] * v * r + n[k] * (w * h)); nn.set(p, norm3(n.map((m, k) => x[k] * u / r + y[k] * v / r + m * w / h))); g[i].push(p);
-  } }
-  for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const a = g[i][j], b = g[i + 1][j], d = g[i + 1][(j + 1) % S], e = g[i][(j + 1) % S], k = color((i + 0.5) / R); if (i) parts.push({ t: [a, b, d], c: k }, { t: [a, d, e], c: k }); else parts.push({ t: [a, b, d], c: k }); }
-  return pack(parts, p => nn.get(p));
-}
+// ---------- 臉：貼著臉的眼睛與線條 ----------
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm3 = a => { const l = len(...a); return a.map(v => v / l); };
 const join = (...m) => { const o = { P: [], N: [], C: [], I: [] }; for (const q of m) { const b = o.P.length / 3; for (const k of 'PNC') for (const v of q[k]) o[k].push(v); for (const i of q.I) o.I.push(i + b); } return o; };
-// 眼睛是朝外側轉的圓弧鏡片，嵌在臉上；正面與側面看都是完整的橢圓
-const face = (x, y) => { let z = 1.3; for (let i = 0; i < 60; i++) { const d = skull([Math.abs(x), y, z]); if (d < 1e-4) break; z -= d * 0.9; } return z; };
-const EZ = face(EX, EY); 
-const eyePos = (s, u, v, h) => [s * EX + HC * u + s * HS * h, EY + v, EZ - s * HS * u + HC * h];
-const skin = (s, u, v) => { let h = 0.3; for (let i = 0; i < 60; i++) { const d = skull(abs(eyePos(s, u, v, h))); if (d < 1e-4) break; h -= d * 0.9; } return h; };
+// 眼睛是朝外側轉(phi)的圓弧鏡片：x, y 為位置，Z 為深度，skull 為臉的形體，ink 為閉眼線條的色名
+const eyeKit = ({ x: EX, y: EY, z: Z, phi, skull, edge = 0.01, dome = 0.03, rate = 0.9, ink = 'line' }) => {
+const HC = Math.cos(phi), HS = Math.sin(phi);
+const eyePos = (s, u, v, h) => [s * EX + HC * u + s * HS * h, EY + v, Z - s * HS * u + HC * h];
+const skin = (s, u, v) => { let h = 0.3; for (let i = 0; i < 60; i++) { const d = skull(abs(eyePos(s, u, v, h))); if (d < 1e-4) break; h -= d * rate; } return h; };
 function decal(s, cx, cy, rx, ry, lift, color, bulge = 0) {
   const R = 18, S = 64, g = [], parts = [], nn = new Map();
-  const f = (a, b) => { const q = Math.min(1, a * a + b * b), u = cx + a * rx, v = cy + b * ry, k = skin(s, u, v); return eyePos(s, u, v, q > 0.999 ? k - 0.01 : k + 0.03 * Math.sqrt(Math.max(0, 1 - (u * u + v * v) / 0.0325)) + lift + bulge * Math.sqrt(1 - q)); };
+  const f = (a, b) => { const q = Math.min(1, a * a + b * b), u = cx + a * rx, v = cy + b * ry, k = skin(s, u, v); return eyePos(s, u, v, q > 0.999 ? k - edge : k + dome * Math.sqrt(Math.max(0, 1 - (u * u + v * v) / 0.0325)) + lift + bulge * Math.sqrt(1 - q)); };
   for (let i = 0; i <= R; i++) { g.push([]); for (let j = 0; j < S; j++) {
     const q = i / R, a = j / S * 2 * Math.PI, u = q * Math.cos(a), v = q * Math.sin(a), p = f(u, v), e = 0.02, k = Math.min(1, 0.95 / Math.max(q, 0.95)), U = u * k, W = v * k;
     const dx = f(U + e, W), dX = f(U - e, W), dy = f(U, W + e), dY = f(U, W - e); nn.set(p, norm3(cross(dx.map((m, t) => m - dX[t]), dy.map((m, t) => m - dY[t])))); g[i].push(p);
@@ -220,24 +169,16 @@ function decal(s, cx, cy, rx, ry, lift, color, bulge = 0) {
   for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const J = (j + 1) % S, a = g[i][j], b = g[i + 1][j], d = g[i + 1][J], e = g[i][J]; parts.push({ t: [a, b, d], c: color }); if (i) parts.push({ t: [a, d, e], c: color }); }
   return pack(parts, p => nn.get(p));
 }
-const eyes = [], lights = [];
-if (isMainThread) for (const s of [1, -1]) {
-  eyes.push(decal(s, 0, 0, 0.164, 0.163, 0.003, 'black'));            // 深色眼線
-  eyes.push(decal(s, 0, 0, 0.157, 0.156, 0.008, 'gold'));
-  eyes.push(decal(s, s * -0.024, -0.016, 0.128, 0.132, 0.013, 'black')); // 瞳孔偏下，看著地上的點
-  lights.push(decal(s, s * -0.027 - 0.046, 0.058, 0.036, 0.038, 0.018, 'white', 0.004));
-}
-const noseF = p => smin(ell(p, [0, 1.424, 0.944], [0.127, 0.066, 0.074]), ell(p, [0, 1.388, 0.938], [0.078, 0.057, 0.066]), 0.05);
-
-// 閉眼與頭暈的眼睛：沿著臉畫的深色線條
+// 閉眼與頭暈的眼睛：沿著臉畫的線條
 function stroke(s, pts, w) {
   const N = 28, S = 10, g = [], parts = [], nn = new Map();
   for (let i = 0; i <= N; i++) { const t = i / N, c = pts(t), e = pts(t + 0.01), a = pts(t - 0.01), l = len(e[0] - a[0], e[1] - a[1]), nx = -(e[1] - a[1]) / l, ny = (e[0] - a[0]) / l, r = w * Math.sqrt(Math.max(0.02, 1 - Math.max(0, Math.abs(2 * t - 1) - 0.86) ** 2 / 0.0196)); g.push([]);
     for (let j = 0; j <= S; j++) { const k = j / S * 2 - 1, u = c[0] + nx * r * k, v = c[1] + ny * r * k, p = eyePos(s, u, v, skin(s, u, v) - 0.004 + 0.022 * Math.sqrt(Math.max(0, 1 - k * k))); nn.set(p, norm3([s * HS + HC * nx * k * 0.7, ny * k * 0.7, HC - s * HS * nx * k * 0.7])); g[i].push(p); } }
-  for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) { const a = g[i][j], b = g[i + 1][j], c = g[i + 1][j + 1], d = g[i][j + 1]; parts.push({ t: [a, b, c], c: 'line' }, { t: [a, c, d], c: 'line' }); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) { const a = g[i][j], b = g[i + 1][j], c = g[i + 1][j + 1], d = g[i][j + 1]; parts.push({ t: [a, b, c], c: ink }, { t: [a, c, d], c: ink }); }
   return pack(parts, p => nn.get(p));
 }
-const closed = isMainThread && join(...[1, -1].map(s => stroke(s, t => [(t - 0.5) * 0.25, -0.035 - 0.065 * (1 - (2 * t - 1) ** 2)], 0.021)));
-const crossed = isMainThread && join(...[1, -1].flatMap(s => [1, -1].map(k => stroke(s, t => [(t - 0.5) * 0.21, k * (t - 0.5) * 0.21], 0.028))));
-const HEADBOX = [[-0.9, 0.85, -0.55], [0.9, 2.6, 1.1]], NOSEBOX = [[-0.2, 1.25, 0.75], [0.2, 1.55, 1.1]];
-export { COLOR, STAND, pose, head, headPaint, headPivot, noseF, mesh, join, cross, eyes, lights, closed, crossed, HEADBOX, NOSEBOX, len, mix, step };
+const closed = () => join(...[1, -1].map(s => stroke(s, t => [(t - 0.5) * 0.25, -0.035 - 0.065 * (1 - (2 * t - 1) ** 2)], 0.021)));
+const dizzy = () => join(...[1, -1].flatMap(s => [1, -1].map(k => stroke(s, t => [(t - 0.5) * 0.21, k * (t - 0.5) * 0.21], 0.028))));
+return { decal, stroke, closed, dizzy };
+};
+export { COLOR, len, mix, clamp, step, smin, smax, ell, cone, sweep, bez2, bez3, abs, tri, curve, pit, toe, paw, limb, STAND, headPivot, turn, rig, inEll, mesh, pack, lin, cross, norm3, join, eyeKit };
