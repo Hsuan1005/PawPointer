@@ -7,9 +7,9 @@ public sealed unsafe class Sprites : IDisposable
 {
     public readonly Animal Animal;
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
-    const int Kinds = 22;
+    const int Kinds = 25;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, Curl, LiftStand, LiftSit, Carry, ChaseIn, Chase } // 檔案裡的順序
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy } // 檔案裡的順序
     const double Wag = Brain.Wag;
     readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
@@ -73,15 +73,15 @@ public sealed unsafe class Sprites : IDisposable
             }
         }
         bool slap = s.Act is Act.Swat or Act.Hold;
-        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, Act.Carry => Set.Carry, _ => Set.Sit };
+        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, Act.Carry => s.Woozy ? Set.CarryDizzy : Set.Carry, _ => Set.Sit };
         int act = (int)set, n = count[act];
-        if (s.Act == Act.Carry && s.Lift < 1) { act = (int)(s.FromSit ? Set.LiftSit : Set.LiftStand); }
+        if (s.Act == Act.Carry && s.Lift < 1) { act = (int)(s.Woozy ? Set.LiftSitDizzy : s.FromSit ? Set.LiftSit : Set.LiftStand); }
         double turn = Math.Max(0, Math.Min(1, s.Turn / Math.PI));
         double cycle = s.Act switch { Act.Walk => s.Phase / (2 * Math.PI), Act.Roll => s.Angle / 360, Act.Dizzy => s.T * 1.3, Act.Carry => s.Phase / (2 * Math.PI), _ => 0 };
         int i = (int)Math.Floor((cycle - Math.Floor(cycle)) * n) % n; // 循環動作
         if (slap) i = SlapFrame(s);
         if (s.Act == Act.Carry && s.Lift < 1) i = Math.Min(count[act] - 1, (int)(s.Lift * count[act]));
-        if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)Set.Curl; i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
+        if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)(s.Angle < 0 ? Set.RollOut : Set.RollIn); i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
         else if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
         else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)Set.SitDown; i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
         else if (s.Act is Act.Sit or Act.Stand)

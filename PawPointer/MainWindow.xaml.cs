@@ -134,7 +134,7 @@ public partial class MainWindow : Window
         double beat = q % .8; int paw = Math.Min(2, (int)(q / .8));
         double hit = (beat - Brain.Contact) / .2, low = a == Act.Sit && q < .35 ? q / .35 : -1, lie = a == Act.Sleep && q < 1.1 ? q / 1.1 : -1;
         if (run) return new Pose(Act.Walk, t, q * 9 + q * q * 2, Turn: 1.2, Run: Math.Max(0, Math.Min(1, Math.Min((q - .5) / .5, (2.4 - q) / .3)))); // 由走加速到跑，再慢下來
-        if (a == Act.Roll) return new Pose(a, t, Angle: q is > .2 and < 2.2 ? (q - .2) * 360 : 0, Curl: q < .2 ? q / .2 : q > 2.2 ? Math.Max(0, (2.5 - q) / .3) : -1); // 縮成球、滾兩圈、展開
+        if (a == Act.Roll) return new Pose(a, t, Angle: q < .4 ? 135 * q * q / .16 : q > 2 ? -135 * Math.Pow(Math.Max(0, 2.5 - q) / .5, 2) : 135 + (q - .4) / 1.6 * 810, Curl: q < .4 ? q / .4 : q > 2 ? Math.Max(0, (2.5 - q) / .5) : -1); // 邊捲邊滾、滾三圈、邊滾邊展開
         return new Pose(a, a is Act.Stand or Act.Sit ? q : a == Act.Sleep ? Math.Max(0, q - 1.1) : t, t * 9, a == Act.Swat ? Math.Min(1, beat / Brain.SlapTime) : 0, q * 300, a == Act.Walk ? q / 2.5 * Math.PI : .86, paw, a == Act.Swat && hit is > 0 and < 1 ? hit : 0, 0, 0, low, lie);
     }
 

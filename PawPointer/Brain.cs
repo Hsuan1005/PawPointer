@@ -9,7 +9,7 @@ public partial class Brain
     public Act Act { get; private set; } = Act.Stand;
     /// 面向：0 朝向觀眾(往下)，π 背對觀眾(往上)，中間為側面；左右由 FaceRight 決定
     public double Turn => Math.Abs(heading);
-    public Pose Pose => new(Act, Act is Act.Stand or Act.Sit ? sway : Act == Act.Sleep ? nap : T, phase, Act == Act.Dizzy ? calm : Math.Max(0, slap) / SlapTime, angle, Turn, paw, T - hit < HitTime ? Math.Max(.01, (T - hit) / HitTime) : 0, dotX, dotY, low > 0 && (low < 1 || Act is Act.Stand or Act.Walk) ? Math.Min(low, .999) : -1, lie > 0 && lie < 1 ? lie : -1, run, curl > 0 && curl < 1 ? curl : -1, Ease(lift), fromSit, tilt * Ease(lift), daze && Act == Act.Carry, Ease(bend), FaceRight ? heading : -heading);
+    public Pose Pose => new(Act, Act is Act.Stand or Act.Sit ? sway : Act == Act.Sleep ? nap : T, phase, Act == Act.Dizzy ? calm : Math.Max(0, slap) / SlapTime, angle, Turn, paw, T - hit < HitTime ? Math.Max(.01, (T - hit) / HitTime) : 0, dotX, dotY, low > 0 && (low < 1 || Act is Act.Stand or Act.Walk) ? Math.Min(low, .999) : -1, lie > 0 && lie < 1 ? lie : -1, run, curl > 0 && curl < 1 ? curl : -1, Ease(lift), fromSit, tilt * Ease(lift), Act == Act.Carry && (daze > 0 || woozy), Act == Act.Carry && woozy, Ease(bend), FaceRight ? heading : -heading);
     public double Running => run;
 
     public const double SlapTime = .4, Contact = .13; // 拍一下的時間，以及掌落地的時刻
@@ -41,7 +41,7 @@ public partial class Brain
         dt = Math.Min(dt, .1);
         T += dt;
         double floor = size * Floor, reach = size * Reach;
-        if (free) { free = Held = pressed = hurry = daze = false; lift = tilt = 0; face = double.NaN; lastMx = mx; lastMy = my; idle = 0; } // 從自由走動切換回來：從原地跑向鼠標
+        if (free) { free = Held = pressed = hurry = woozy = false; lift = tilt = daze = 0; face = double.NaN; lastMx = mx; lastMy = my; idle = 0; } // 從自由走動切換回來：從原地跑向鼠標
         if (double.IsNaN(lastMx)) { lastMx = mx; lastMy = my; X = mx + size * Rest(Math.PI / 2, size); Y = my - floor; Clamp(ref X, ref Y, size, left, top, right, bottom); }
 
         double dx = mx - lastMx, moved = Math.Abs(dx) + Math.Abs(my - lastMy);
@@ -121,16 +121,35 @@ public partial class Brain
         if (Act is not (Act.Stand or Act.Sit)) sway = 0; else if (low is 0 or 1) sway += dt; else sway = 0; // 每次站定都從尾巴在中間開始
     }
 
-    // 翻滾：站著縮成球 → 加速滾動 → 滾滿整圈才慢下來 → 展開站好
+    // 翻滾：低頭往前栽，一邊捲一邊滾 → 縮成球滾動 → 一邊滾一邊展開，剛好站好。沒縮成球時角度由捲起的程度(curl)決定，圖才接得上
+    const double Tip = 135; // 轉到幾度時剛好縮成球
+    double curlV; int side; bool open; // 捲起的速度；從哪一側捲(1 = 角度為正)；正在展開
     void Tumble(double dt)
     {
-        if (dizzy > 0 || drag || slap >= 0) { roll = curl = angle = spin = 0; return; }
-        if (curl == 0 && (roll <= 0 || low > 0 || lie > 0 || bend > 0)) return;
-        if (curl < 1) { curl = roll > 0 ? Math.Min(1, curl + dt / .18) : Math.Max(0, curl - dt / .22); return; }
-        if (roll > 0) { roll -= dt; spin += Math.Max(-dt * 6000, Math.Min(dt * 6000, rollDir * 780 - spin)); angle += spin * dt; return; }
-        double left = rollDir > 0 ? Math.Ceiling(angle / 360) * 360 - angle : angle - Math.Floor(angle / 360) * 360;
-        spin = rollDir * Math.Max(200, Math.Min(780, left * 8));
-        if (left <= Math.Abs(spin) * dt) { angle = spin = 0; curl = .999; } else angle += spin * dt;
+        if (dizzy > 0 || drag || slap >= 0) { roll = curl = curlV = angle = spin = 0; return; }
+        if (Held) dt *= 2; // 要被抱起來了，快點滾完
+        if (curl == 0)
+        {
+            if (roll <= 0 || low > 0 || lie > 0 || bend > 0) return;
+            side = (int)rollDir; open = false; curlV = 0; curl = 1e-6;
+        }
+        if (curl < 1)
+        {
+            if (roll > 0) { open = rollDir != side; if (!open) roll -= dt; } // 方向相同就繼續捲；不同就先展開，再往另一邊滾
+            double most = dt * (open ? 12 : 28); curlV += Math.Max(-most, Math.Min(most, (open ? -1 / .42 : 1 / .34) - curlV));
+            curl += curlV * dt;
+            if (curl <= 0) { curl = curlV = angle = spin = 0; return; }
+            angle = side * Tip * curl * curl;
+            if (curl >= 1) { curl = 1; spin = side * 2 * Tip * curlV; }
+            return;
+        }
+        if (roll > 0) roll -= dt;
+        spin += Math.Max(-dt * 6000, Math.Min(dt * 6000, rollDir * 780 - spin));
+        double was = angle; angle += spin * dt;
+        if (roll > 0 || spin * rollDir <= 0) return;
+        double exit = rollDir * (Math.Ceiling((rollDir * was + Tip) / 360) * 360 - Tip); // 再轉 135 度就滿一圈的地方，從那裡開始展開
+        if (rollDir * (angle - exit) < 0) return;
+        side = -(int)rollDir; open = true; curl = Math.Min(.9999, Math.Sqrt(Math.Max(0, 1 - Math.Abs(angle - exit) / Tip))); angle = side * Tip * curl * curl; curlV = -Math.Abs(spin) / (2 * Tip);
     }
 
     // 平順地轉向鼠標，傳回這次轉了多少

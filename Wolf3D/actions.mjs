@@ -148,15 +148,21 @@ export default function actions(shape = {}) {
   }));
   around('Sleep', [{ ...base(body(sleep)), lie: 1, eye: 'closed' }]);
   const round = body(ball); around('Roll', seq(24).map(i => ({ ...base(round), curl: 1, eye: 'closed', k: 48, y: 158, mid: 0, spin: i / 24 * 2 * PI, about: [0, 0.80, 0.02] })));
-  around('Curl', seq(8).map(i => { // 站 → 蹲低 → 縮成球
-    const t = (i + 1) / 9, c = ease(t), P = { ...(t < 0.5 ? between(stand(0), tuck, t * 2) : between(tuck, ball, t * 2 - 1)), ball: ball.ball, curl: c };
-    return { ...base(body(P)), curl: c, eye: t < 0.5 ? 'open' : 'closed', k: 50 - 2 * c, y: 153 + 5 * c, mid: 0.3 * (1 - c) };
+  // 一邊捲一邊滾：低頭往前栽，轉到 135 度時剛好縮成球，接上翻滾；RollOut 是反方向那一半，倒著播就是滾完展開站好
+  // 兩組都能正播倒播，所以往前、往後滾都用得到。land：還沒縮成球時，最低的地方要貼著地面
+  for (const [name, side] of [['RollIn', 1], ['RollOut', -1]]) around(name, seq(14).map(i => {
+    const u = (i + 1) / 15, t = Math.min(1, u * 1.15), c = ease(t), P = { ...(t < 0.5 ? between(stand(0), tuck, t * 2) : between(tuck, ball, t * 2 - 1)), ball: ball.ball, curl: c, ground: t < 0.15 };
+    return { ...base(body(P)), curl: c, eye: t < 0.5 ? 'open' : 'closed', k: 50 - 2 * c, y: 153 + 5 * c, mid: 0.3 * (1 - c), spin: side * 0.75 * PI * u * u, about: [0, 0.80, 0.02], land: 1 - c };
   }));
   // 抱起來：從站著、從坐著各有一段過程，最後都接到懸空踢腳的循環；放下時倒著播
   const hold = (P, t) => ({ ...base(body({ ...P, air: true })), lie: 0.75 * t });
   around('LiftStand', seq(11).map(i => { const t = (i + 1) / 12; return hold(t < 0.5 ? between(stand(0), rear, t * 2) : { ...between(rear, carried(), t * 2 - 1), ground: false }, ease(t)); }));
   around('LiftSit', seq(9).map(i => { const t = (i + 1) / 10; return hold({ ...between(sit(0), carried(), t), ground: t < 0.3 }, ease(t)); }));
   around('Carry', seq(16).map(i => hold(carried(i / 16 * 2 * PI), 1)));
+  // 抱著搖太久：眼睛打轉、頭跟著晃。這時會轉到第 3 個方向，所以只需要拍一個方向；踢腳踢到中間時和平常的圖完全接得上
+  const woozy = (f, q = 0) => { const yaw = 3 / (DIRS - 1) * PI, h = f.head; return { ...f, yaw, eye: 'dizzy', head: { ...h, yaw: 0.36 * sin(yaw), roll: h.roll + 0.13 * sin(q), pitch: h.pitch + (0.20 - 0.12 * cos(yaw)) * (1 - f.lie) + 0.06 * sin(2 * q) } }; };
+  act('CarryDizzy', seq(16).map(i => { const q = i / 16 * 2 * PI; return woozy(hold(carried(q), 1), q); }));
+  act('LiftSitDizzy', seq(9).map(i => { const t = (i + 1) / 10; return woozy(hold({ ...between(sit(0), carried(), t), ground: t < 0.3 }, ease(t))); }));
   // 追尾巴：身體彎向自己的左邊繞圈，頭轉去看尾巴。原地繞一圈踏四步，腳步直接跟著面向走，所以只要換面向就會踏步
   // 右轉由程式左右翻轉。ChaseIn 是 48 個面向各自從站直到彎身的過程，任何方向都能開始或停下
   if (shape.chase) {

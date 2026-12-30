@@ -119,6 +119,7 @@ static class Check
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
         FreeWindow();
         Resident.EndTest(); mine.Save();
+        Woozy(); Rolling();
         foreach (var a in Animal.All) { Sprite(a); Smooth(a); Tail(a); }
         Animals();
         Window(png);
@@ -225,15 +226,15 @@ static class Check
                 fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
                 for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (!few2.Contains($"跑{run}:{i}")) few2.Add($"跑{run}:{i}"); break; }
             }
-        for (int i = 0; i < 13 * 32; i++) // 縮成球與翻滾，各方向都要在畫布內
+        for (int i = 0; i < 13 * 52; i++) // 縮成球與翻滾，各方向都要在畫布內
         {
-            int v = i % 32; double turn = i / 32 * Math.PI / 12; var pose = v < 8 ? new Pose(Act.Roll, 0, Turn: turn, Curl: (v + .5) / 8) : new Pose(Act.Roll, 0, Angle: (v - 7.5) * 15, Turn: turn);
+            int v = i % 52; double turn = i / 52 * Math.PI / 12; var pose = v < 28 ? new Pose(Act.Roll, 0, Angle: v % 2 * 2 - 1, Turn: turn, Curl: (v / 2 + .5) / 14) : new Pose(Act.Roll, 0, Angle: (v - 27.5) * 15, Turn: turn);
             fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
-            for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (few2.Count < 9) few2.Add($"滾{i / 32}:{v}"); break; }
+            for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (few2.Count < 9) few2.Add($"滾{i / 52}:{v}"); break; }
         }
         for (int i = 0; i < 13 * 16 * 5; i++) // 被抱著左右搖晃
         {
-            var pose = new Pose(Act.Carry, 0, i % 16 / 16.0 * 2 * Math.PI + .01, Turn: i / 80 * Math.PI / 12, Lift: 1, Swing: (i / 16 % 5 - 2) * 11);
+            var pose = new Pose(Act.Carry, 0, i % 16 / 16.0 * 2 * Math.PI + .01, Turn: i / 80 * Math.PI / 12, Lift: i / 80 == 3 && i % 3 == 0 ? .5 : 1, Swing: (i / 16 % 5 - 2) * 11, Woozy: i / 80 == 3);
             fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
             for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (few2.Count < 9) few2.Add($"抱{i / 80}:{i % 80}"); break; }
         }
@@ -302,11 +303,52 @@ static class Check
         b.Roam(1 / 60.0, 5, 5, n, 0, 0, 200, 200); Is("螢幕變小時回到畫面內", b.X < 200 && b.Y < 200);
     }
 
+    // 抱著搖晃：眼睛打轉、冒星星，時間到就恢復；提早放下則坐著把剩下的暈完，總時間一樣
+    static void Woozy()
+    {
+        string bad = "", got = "";
+        for (int seed = 0; seed < 12; seed++)
+            foreach (double hold in new[] { 99, .5, 1.2, 2 }) // 開始暈之後再抱多久
+            {
+                var b = new Brain(seed); double mx = 5, my = 5; void Go() => b.Roam(1 / 60.0, mx, my, 90, 0, 0, 1920, 1040);
+                for (int i = 0; i < 60 + seed * 50; i++) Go(); double c = mx = b.X; my = b.Y; b.Press(mx, my); double on = -1, eyes = -1, clear = -1, off = -1;
+                for (int i = 0; i < 60 * 12; i++)
+                {
+                    double t = i / 60.0; if (on < 0) mx = c + 60 * Math.Sin(t * 26); if (on >= 0 && t - on >= hold && b.Held) b.Release();
+                    Go(); var p = b.Pose; bool star = p.Stars || p.Act == Act.Dizzy, face = p.Woozy || p.Act == Act.Dizzy;
+                    if (star && on < 0) on = t; if (face && eyes < 0) eyes = t; if (on >= 0 && !star && clear < 0) clear = t; if (eyes >= 0 && !face && off < 0) off = t; else if (off >= 0 && face) bad += $" {seed}/{hold}又暈了";
+                }
+                if (on < 0 || eyes < 0 || eyes - on > .7 || off < 0 || Math.Abs(off - on - 2.4) > .8 || Math.Abs(clear - off) > .05 || hold == 99 && !b.Held) bad += $" {seed}/{hold}:{on:0.0},{eyes:0.0},{clear:0.0},{off:0.0}";
+                if (seed == 0) got += $" {(hold == 99 ? "一直抱著" : $"再抱{hold}秒")}:{eyes - on:0.0}秒變表情、{off - on:0.0}秒恢復";
+            }
+        Is("抱著搖晃會露出頭暈的表情，時間到就恢復", bad == "", got + (bad == "" ? "" : " ✗" + bad));
+    }
+
+    // 翻滾：一邊捲一邊滾，轉速平順地加快再慢下來
+    static void Rolling()
+    {
+        string bad = "";
+        foreach (int hz in new[] { 60, 144 })
+            foreach (int dir in new[] { 120, -120 })
+            {
+                var b = new Brain(1); for (int i = 0; i < hz; i++) b.Step(1.0 / hz, 500, 500, 90, 0, 0, 1920, 1080); b.Wheel(dir); double was = 0, speed = 0, both = 0, total = 0, time = 0;
+                for (int i = 0; i < hz * 3; i++)
+                {
+                    b.Step(1.0 / hz, 500, 500, 90, 0, 0, 1920, 1080); var p = b.Pose; double a = p.Act == Act.Roll ? p.Angle : 0, d = Math.IEEERemainder(a - was, 360), v = d * hz; was = a; total += d;
+                    if (p.Act == Act.Roll) time += 1.0 / hz; if (p.Act == Act.Roll && p.Curl >= 0 && Math.Abs(v) > 30) both += 1.0 / hz; // 同時在捲又在滾的時間
+                    if (Math.Abs(v - speed) > 9000.0 / hz) bad += $" {hz}:{speed:0}>{v:0}"; speed = v;
+                }
+                if (Math.Abs(Math.Abs(total) - 360) > .1 || both < .5) bad += $" {hz}/{dir}:{total:0}度 {both:0.00}";
+                if (hz == 60 && dir > 0) log.WriteLine($"INFO 翻滾一圈 {time:0.00} 秒，其中邊捲邊滾 {both:0.00} 秒");
+            }
+        Is("翻滾一邊捲一邊滾，轉速沒有突然改變", bad == "", bad);
+    }
+
     // 抱起來、放下的每一格都真的畫出來，和前一格比輪廓差多少：不管原本在做什麼，都不能突然跳一下
     static unsafe void Smooth(Animal animal)
     {
         const int n = 90; var r = new Gfx.Renderer(animal); var now = new uint[n * n]; var old = new uint[n * n]; string bad = "", all = ""; double most = 0;
-        foreach (var name in new[] { "站", "坐", "睡", "走", "跑", "翻滾", "揮掌", "頭暈", "剛要坐下", "剛躺下", "搖晃", "很快放開" })
+        foreach (var name in new[] { "站", "坐", "睡", "走", "跑", "翻滾", "揮掌", "頭暈", "剛要坐下", "剛躺下", "搖晃", "暈完才放", "很快放開" })
             for (int seed = 0; seed < 6; seed++)
             {
                 var b = new Brain(seed + 20); int hz = seed % 2 == 0 ? 60 : 144; double mx = 5, my = 5, worst = 0, late = 0; string at = ""; Pose was = default; bool first = true;
@@ -323,8 +365,8 @@ static class Check
                 if (name == "翻滾") { b.Wheel(120); for (int i = 0; i < hz * (.1 + seed * .1); i++) One(false); }
                 if (name == "揮掌") { b.Press(b.X, b.Y); b.Release(); for (int i = 0; i < hz * (.05 + seed * .05); i++) One(false); }
                 if (name == "頭暈") { mx = b.X; my = b.Y; b.Press(mx, my); double c = mx; for (int i = 0; i < hz * 1.6; i++) { mx = c + 60 * Math.Sin(i * 1.0 / hz * 26); One(false); } b.Release(); for (int i = 0; i < hz * (.6 + seed * .2); i++) One(false); if (b.Act != Act.Dizzy) bad += " 沒頭暈"; }
-                mx = b.X; my = b.Y; b.Press(mx, my); One(true); double x = mx, y = my; int frames = (int)(hz * (name == "很快放開" ? .1 + seed * .06 : 1.8)); bool up = false;
-                for (int i = 0; i < frames; i++) { double t = i * 1.0 / hz; mx = x + (name == "搖晃" ? 60 * Math.Sin(t * 26) : 90 * Math.Sin(t * 4) * (x < 960 ? 1 : -1)); my = y - Math.Min(40, i * 2); One(true); if (!up && b.Pose.Lift == 1) { up = true; late = t; } }
+                mx = b.X; my = b.Y; b.Press(mx, my); One(true); double x = mx, y = my; int frames = (int)(hz * (name == "很快放開" ? .1 + seed * .06 : name == "暈完才放" ? 4.6 : name == "搖晃" ? 1.5 + seed * .13 : 1.8)); bool up = false;
+                for (int i = 0; i < frames; i++) { double t = i * 1.0 / hz; mx = x + (name == "搖晃" || name == "暈完才放" && t < 1.4 ? 60 * Math.Sin(t * 26) : name == "暈完才放" ? 60 * Math.Sin(1.4 * 26) : 90 * Math.Sin(t * 4) * (x < 960 ? 1 : -1)); my = y - Math.Min(40, i * 2); One(true); if (!up && b.Pose.Lift == 1) { up = true; late = t; } }
                 b.Release(); for (int i = 0; i < hz * 1.2; i++) One(true);
                 most = Math.Max(most, worst); if (worst > 20) bad += $" {name}{seed}:{worst:0}%({at})"; if (!up && name != "很快放開") bad += $" {name}沒抱起來"; if (seed == 0) all += $" {name}{worst:0}%/{late:0.0}秒"; if (b.Act == Act.Carry) bad += $" {name}沒放下";
             }

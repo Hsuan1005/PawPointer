@@ -4,10 +4,10 @@ namespace PawPointer;
 public enum Act { Stand, Walk, Swat, Hold, Roll, Dizzy, Sit, Sleep, Carry, Chase }
 
 /// T: 時間(秒)；Phase: 走路步伐；Amount: 拍地進度 0..1，頭暈時為回穩的程度；Angle: 翻滾角度；Turn: 面向，0 朝向觀眾、π 背對
-/// Paw: 0 左掌、1 右掌、2 雙掌；Hit: 拍到地面後的進度(0 = 沒有)；DotX,DotY: 鼠標在畫布上的位置；Low: 坐下的過程 0..1(-1 = 不在過程中)；Lie: 躺下的過程，同上；Run: 走(0)到跑(1)；Curl: 站著(0)縮成球(1)的過程，-1 = 已經是球
-/// Lift: 被抱起來的程度 0..1；FromSit: 從坐姿抱起來(否則從站姿)；Swing: 懸空時像鐘擺一樣晃的角度；Stars: 頭上冒星星
+/// Paw: 0 左掌、1 右掌、2 雙掌；Hit: 拍到地面後的進度(0 = 沒有)；DotX,DotY: 鼠標在畫布上的位置；Low: 坐下的過程 0..1(-1 = 不在過程中)；Lie: 躺下的過程，同上；Run: 走(0)到跑(1)；Curl: 站著(0)邊滾邊縮成球(1)的過程，Angle 的正負表示往哪邊滾，-1 = 已經是球
+/// Lift: 被抱起來的程度 0..1；FromSit: 從坐姿抱起來(否則從站姿)；Swing: 懸空時像鐘擺一樣晃的角度；Stars: 頭上冒星星；Woozy: 被抱著時眼睛打轉
 /// Bend: 追尾巴時彎身的程度 0..1；Yaw: 追尾巴時的面向，0..2π 整圈都有圖，不靠左右翻轉
-public record struct Pose(Act Act, double T, double Phase = 0, double Amount = 0, double Angle = 0, double Turn = .86, int Paw = 0, double Hit = 0, double DotX = 0, double DotY = 0, double Low = -1, double Lie = -1, double Run = 0, double Curl = -1, double Lift = 0, bool FromSit = false, double Swing = 0, bool Stars = false, double Bend = 0, double Yaw = 0);
+public record struct Pose(Act Act, double T, double Phase = 0, double Amount = 0, double Angle = 0, double Turn = .86, int Paw = 0, double Hit = 0, double DotX = 0, double DotY = 0, double Low = -1, double Lie = -1, double Run = 0, double Curl = -1, double Lift = 0, bool FromSit = false, double Swing = 0, bool Stars = false, bool Woozy = false, double Bend = 0, double Yaw = 0);
 
 /// 畫出動物與特效。畫布 200x200，預設面向左邊。
 public static unsafe class PetArt
