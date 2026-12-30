@@ -7,9 +7,10 @@ public sealed unsafe class Sprites : IDisposable
 {
     public readonly Animal Animal;
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
-    const int Kinds = 17;
+    const int Kinds = 22;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, Curl } // 檔案裡的順序
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, Curl, LiftStand, LiftSit, Carry, ChaseIn, Chase } // 檔案裡的順序
+    const double Wag = Brain.Wag;
     readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
     readonly byte[] row = new byte[5 * Size], head = new byte[8];
@@ -62,24 +63,47 @@ public sealed unsafe class Sprites : IDisposable
     /// 這個姿勢該用哪一格
     public int Frame(Pose s)
     {
+        if (s.Act == Act.Chase)
+        {
+            if (!Chases) s = s with { Act = Act.Stand };
+            else
+            {
+                double lap = s.Yaw / (2 * Math.PI); lap -= Math.Floor(lap); int c = (int)Set.ChaseIn, m = count[(int)Set.Chase], step = (int)(s.Bend * (count[c] + 1)); // 0 = 還幾乎站直，最後一級 = 完全彎身
+                return s.Bend >= 1 ? first[(int)Set.Chase] + (int)Math.Round(lap * m) % m : first[c] + (int)Math.Round(lap * dirs[c]) % dirs[c] * count[c] + Math.Min(count[c] - 1, step);
+            }
+        }
         bool slap = s.Act is Act.Swat or Act.Hold;
-        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, _ => Set.Sit };
+        var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, Act.Carry => Set.Carry, _ => Set.Sit };
         int act = (int)set, n = count[act];
+        if (s.Act == Act.Carry && s.Lift < 1) { act = (int)(s.FromSit ? Set.LiftSit : Set.LiftStand); }
         double turn = Math.Max(0, Math.Min(1, s.Turn / Math.PI));
-        double cycle = s.Act switch { Act.Walk => s.Phase / (2 * Math.PI), Act.Roll => s.Angle / 360, Act.Dizzy => s.T * 1.3, _ => 0 };
+        double cycle = s.Act switch { Act.Walk => s.Phase / (2 * Math.PI), Act.Roll => s.Angle / 360, Act.Dizzy => s.T * 1.3, Act.Carry => s.Phase / (2 * Math.PI), _ => 0 };
         int i = (int)Math.Floor((cycle - Math.Floor(cycle)) * n) % n; // 循環動作
         if (slap) i = SlapFrame(s);
+        if (s.Act == Act.Carry && s.Lift < 1) i = Math.Min(count[act] - 1, (int)(s.Lift * count[act]));
         if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)Set.Curl; i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
         else if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
         else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)Set.SitDown; i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
         else if (s.Act is Act.Sit or Act.Stand)
         {
-            i = Swing(Math.Sin(s.T * 1.8), n);
-            if (i == n / 2 && Math.Round(s.T * 1.8 / Math.PI) % 3 == 2) { act = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink); i = 0; } // 尾巴擺到中間時偶爾眨眼
+            i = Swing(Math.Sin(s.T * Wag), n);
+            int shut = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink), off = i - n / 2, half = count[shut] / 2;
+            if (Math.Abs(off) <= half && Math.Round(s.T * Wag / Math.PI) % 3 == 2) { act = shut; i = off + half; } // 尾巴經過中間時偶爾眨眼
         }
         return first[act] + (int)Math.Round(turn * (dirs[act] - 1)) * count[act] + i;
     }
+    /// 有沒有追尾巴的圖
+    public bool Chases => count[(int)Set.Chase] > 0;
     static int Swing(double sin, int n) => (int)Math.Round((sin + 1) / 2 * (n - 1));
+
+    /// 站著或坐著搖尾巴時，再過幾秒才輪到下一張圖；中間不必醒來
+    public double Next(Pose s)
+    {
+        double a = s.T * Wag, sin = Math.Sin(a), m = (count[(int)Set.Sit] - 1) / 2.0; bool up = Math.Cos(a) > 0;
+        double edge = (Math.Round((sin + 1) * m) + (up ? .5 : -.5)) / m - 1; // 換圖的分界
+        double turn = Math.Asin(Math.Max(-1, Math.Min(1, edge))) - Math.Asin(sin); // 擺到底之前都不會換時，算到擺到底為止
+        return Math.Abs(turn) / Wag;
+    }
 
     /// 備妥這個姿勢的圖；和上次同一格就不必再解
     public void Prepare(Pose pose, bool outline)

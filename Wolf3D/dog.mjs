@@ -1,4 +1,4 @@
-// 黑狗的外形。動作在 actions.mjs，骨架與工具在 lib.mjs；數值都是照三視圖量的
+// 黑狗的外形。動作在 actions.mjs，骨架與工具在 lib.mjs；數值照三視圖量，只有耳朵改得比草圖服貼
 import { COLOR, smin, smax, ell, cone, sweep, bez3, clamp, abs, norm3, lin, limb, paw, rig, STAND, headPivot, mesh, join, pack, len, mix, step, eyeKit } from './lib.mjs';
 Object.assign(COLOR, { fur: '#ffffff', chin: '#8f857b', gold: '#eaa246', black: '#060606', nose: '#26282a', line: '#1a1512', white: '#ffffff', lid: '#b98a5e' });
 
@@ -41,7 +41,15 @@ const ear = p => {
 // 上緣往前捲的厚邊
 const RIM = t => [bez3(0.41, 0.58, 0.80, 0.975, t), bez3(2.085, 2.155, 2.022, 1.914, t), bez3(0.185, 0.185, 0.08, -0.29, t)], rim = p => sweep(p, RIM, t => 0.082 - 0.047 * t).d, LOBE = t => [bez3(0.60, 0.66, 0.73, 0.83, t), bez3(1.815, 1.775, 1.825, 1.895, t), bez3(-0.04, -0.05, -0.09, -0.16, t)], lobe = p => sweep(p, LOBE, t => 0.050 - 0.016 * t).d;
 const holeIn = p => near(p, 0.05) ? 0.05 : poly(p[0], p[1], HOLE), holeFloor = p => -earThick(p) * 0.30 - earZ(p); // 耳窩的範圍與底面
-const head = p0 => { const p = abs(p0); return smin(skull(p), smin(smax(ear(p), -smax(holeIn(p), holeFloor(p), 0.05), 0.035), near(p, 0.3) ? 9 : smin(rim(p), lobe(p), 0.02), 0.075), 0.03); };
+// 耳朵先照草圖張開的樣子做，再順著頭側垂下來：DROOP 往下垂、TWIST 耳窩朝頭蓋(弧度)，HX, HY 為耳根
+const DROOP = 0.7, TWIST = 0.4, HX = 0.44, HY = 2.03;
+const toEar = p => { // 把垂下的耳朵轉回張開的位置
+  let x = p[0] - HX, y = p[1] - HY, z = p[2]; const r = len(x, y), k = step(-0.1, 0.42, r), a = DROOP * (0.35 + 0.65 * k), c = Math.cos(a), n = Math.sin(a);
+  [x, y] = [x * c - y * n + HX, x * n + y * c + HY];
+  const zc = 0.115 - (x - 0.45) * Math.tan(SWEEP), b = TWIST * k, cb = Math.cos(b), sb = Math.sin(b), Y = y - 1.98, Z = z - zc;
+  return [x, Y * cb + Z * sb + 1.98, -Y * sb + Z * cb + zc];
+};
+const head = p0 => { const p = abs(p0), e = p[1] > 1.2 && p[0] > 0.2 ? toEar(p) : p; return smin(skull(p), smin(smax(ear(e), -smax(holeIn(e), holeFloor(e), 0.05), 0.035), near(e, 0.3) ? 9 : smin(rim(e), lobe(e), 0.02), 0.075), 0.03); };
 const nose = p => smin(ell(p, [0, 1.430, 0.930], [0.128, 0.070, 0.072]), ell(p, [0, 1.390, 0.925], [0.092, 0.066, 0.062]), 0.05);
 
 // ---------- 身體 ----------
@@ -75,7 +83,7 @@ const tint = (p, S, P) => { // S、P 為身體的形體與姿勢，沒有給就�
   } else {
     k = Math.max(0.58 * (1 - step(0.25, 1.15, blob(p, [0, 1.18, 0.78], [0.52, 0.29, 0.42]))), 0.2 * (1 - step(0, 1, blob(a, [0.28, 1.865, 0.70], [0.17, 0.13, 0.3]))));
     c = step(-0.004, 0.022, chin(p));
-    if (!near(a, 0)) inner = step(0.0, 0.03, -holeIn(a)) * step(-0.015, 0.03, earThick(a) * 0.45 - earZ(a)) * step(-0.62, -0.5, earZ(a) / earThick(a));
+    const e = toEar(a); if (!near(e, 0)) inner = step(0.0, 0.03, -holeIn(e)) * step(-0.015, 0.03, earThick(e) * 0.45 - earZ(e)) * step(-0.62, -0.5, earZ(e) / earThick(e));
   }
   return FUR.map((v, i) => mix(mix(v, (S ? mix(BROWN[i], TAN[i], 0.6 * step(0.28, 0.6, o[1])) : TAN[i]), k), INNER[i], inner)).map((v, i) => mix(v, CHIN[i], c));
 };
@@ -89,8 +97,8 @@ const bodyShade = (p, S, P) => {
     * (1 - (P.stand ? 0.85 : 0.4) * up * (1 - step(0.18, p[2] < -0.4 ? 0.37 : 0.32, Math.abs(p[0]))) * (1 - step(0.3, 0.42, p[1]))); // 兩腿內側；動起來時淡一點，腳掌才不會變成全黑
 };
 const headShade = p => {
-  const a = abs(p), gap = near(a, -0.05) ? 0 : (1 - step(0.02, 0.14, skull(a))) * step(-0.12, 0.02, earZ(a)) * step(0.005, 0.03, skull(a)); // 耳朵與頭之間的夾縫
-  return (1 - 0.28 * step(-0.05, 0.4, -p[2]) * (1 - step(0.55, 0.65, a[0]))) * (1 - 0.45 * (1 - step(0.4, 1, blob(a, [0.63, 1.90, 0.16], [0.20, 0.27, 0.26])))) * (1 - 0.85 * gap) * (1 - 0.4 * (near(a, 0) ? 0 : 1 - step(0.01, 0.14, ear(a))) * step(0, 0.06, earZ(a) + 0.05) * (1 - step(0.005, 0.03, skull(a)))) + 0.6 * (1 - step(0.3, 1.1, blob(a, [0.335, 1.80, 0.66], [0.25, 0.15, 0.3]))) + 1.3 * step(0.55, 0.75, a[0]) * (near(a, 0) ? 0 : step(0, 0.06, -earZ(a)));
+  const a = abs(p), e = toEar(a);
+  return (1 - 0.28 * step(-0.05, 0.4, -p[2]) * (1 - step(0.55, 0.65, a[0]))) * (1 - 0.15 * (1 - step(0.4, 1, blob(a, [0.63, 1.90, 0.16], [0.20, 0.27, 0.26])))) + 0.6 * (1 - step(0.3, 1.1, blob(a, [0.335, 1.80, 0.66], [0.25, 0.15, 0.3]))) + 0.7 * step(0.55, 0.75, e[0]) * (near(e, 0) ? 0 : step(0, 0.06, -earZ(e)));
 };
 // 網格先算好凹處的陰影(存在頂點顏色)，這裡再乘上毛色；A 為遮蔽程度，讓暗處的反光也變弱
 const dye = (m, S, P) => {
@@ -128,7 +136,7 @@ const headMesh = (cell, occ = solo) => dye(mesh(head, ...HEADBOX, [], occ, cell)
 const bodyMesh = (P, cell, box) => { const S = pose(P); return dye(mesh(S.body, ...box, [], S, cell), S, P); };
 export default {
   title: '黑狗 3D 模型',
-  shape: { length: 0.961, front: 0.168, hind: 0.152, thigh: [1.09, 1.06, 1], hang: 1 }, // 身材表，說明在 actions.mjs
+  shape: { length: 0.961, front: 0.168, hind: 0.152, thigh: [1.09, 1.06, 1], hang: 1, chase: true }, // 身材表，說明在 actions.mjs
   mats: [['Clay', 0.48, 0, 0.95], ['Glossy', 0.26, 0, 0.32], ['Light', 0.5, 0.8, 1], ['Body', 0.47, 0, 0.8], ['Line', 0.5, 0, 0.5]], bodyMat: 3,
   look: { soft: 0.12, side: 0.9, dim: [0.38, 0.47], sun: 1.2, env: 1.08, boxes: [[-5, 8, 7, 11, 6, 6], [9, 4, -4, 3, 9, 1.5], [-9, 4, -4, 3, 9, 1.5]] },
   view: [[0, 245.5, 541], [82 * Math.PI / 180, 650, 542], [Math.PI, 1099.5, 541]],

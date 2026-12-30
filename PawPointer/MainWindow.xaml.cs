@@ -65,6 +65,12 @@ public partial class MainWindow : Window
             card.Checked += (_, _) => { cfg.Animal = a; Changed(); };
             Cards.Children.Add(card);
         }
+        foreach (var (free, text) in new[] { (false, "跟著鼠標"), (true, "自由走動") })
+        {
+            var r = new RadioButton { Content = text, FontSize = 13, Style = (Style)Resources["Pill"], Background = new SolidColorBrush(Color.FromRgb(0xDC, 0xE8, 0xE3)), GroupName = "mode", IsChecked = free == cfg.Free };
+            r.Checked += (_, _) => { if (cfg.Free != free) { cfg.Free = free; Changed(); } };
+            Modes.Children.Add(r);
+        }
         foreach (var (m, text) in new[] { (Marker.Paw, "腳印"), (Marker.Dot, "圓點"), (Marker.Original, "原本鼠標") })
         {
             var r = new RadioButton { Content = text, FontSize = 13, Style = (Style)Resources["Pill"], Background = new SolidColorBrush(Color.FromRgb(0xDC, 0xE8, 0xE3)), GroupName = "marker", IsChecked = m == cfg.Marker };
@@ -84,6 +90,7 @@ public partial class MainWindow : Window
     void ShowConfig()
     {
         SizeText.Text = $"{cfg.Size:0} px";
+        FreeHint.Visibility = cfg.Free ? Visibility.Visible : Visibility.Collapsed; MarkerRow.Visibility = cfg.Free ? Visibility.Collapsed : Visibility.Visible;
         AnimalName.Text = cfg.Animal.Name; Preview.Animal = cfg.Animal; Preview.Outline = cfg.Outline; Preview.Show(new Pose(Act.Sit, 1));
     }
 
@@ -98,7 +105,12 @@ public partial class MainWindow : Window
     void Sync()
     {
         int state = (int)Native.SendMessage(Pet_, Resident.MsgState, 0, 0);
-        if (state != 0) { missing = 0; ShowState(state); }
+        if (state != 0)
+        {
+            missing = 0; ShowState(state);
+            bool free = (state & 8) != 0; // 可能從右鍵選單切換了玩法
+            if (free != cfg.Free && free == Settings.Load().Free) { cfg.Free = free; ((RadioButton)Modes.Children[free ? 1 : 0]).IsChecked = true; ShowConfig(); }
+        }
         else if (++missing > 12) Close(); // 常駐程式已結束
     }
 

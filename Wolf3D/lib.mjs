@@ -63,17 +63,21 @@ const STAND = {
 const headPivot = [0, 1.10, 0.05]; // 頭部旋轉的中心
 const turn = (a, b, t) => [a * Math.cos(t) - b * Math.sin(t), a * Math.sin(t) + b * Math.cos(t)];
 const toHead = (p, h) => { let x = p[0] - h.at[0], y = p[1] - h.at[1], z = p[2] - h.at[2]; [z, x] = turn(z, x, -h.yaw); [y, z] = turn(y, z, -h.pitch); [x, y] = turn(x, y, -h.roll); return [x + headPivot[0], y + headPivot[1], z + headPivot[2]]; };
+// 側彎：整條身體(連尾巴)沿著圓弧彎向 +x 那一側，k 為每單位長度彎多少弧度。bendAt 直的 → 彎的，unbend 反過來
+const BZ = -0.3125, bendAt = ([x, y, z], k) => { const a = (z - BZ) * k, r = 1 / k - x; return { p: [1 / k - r * Math.cos(a), y, BZ + r * Math.sin(a)], a }; };
+const unbend = ([x, y, z], k) => [1 / k - len(1 / k - x, z - BZ), y, BZ + Math.atan2(z - BZ, 1 / k - x) / k];
 // 把外形套到骨架上：rig(外形)(姿勢) → 可以拿去做網格的身體
 // 外形：torso(o, a) 軀幹(o 為身體座標，a 為左右對稱後)；tailR/tailW 尾巴粗細與扁平；head 頭；paint(P, X) 色塊
 // 可省略：extra(p, L, i) 腿上多出的形體、carve(p, P) 表面的淺溝、soft/blend 各部位的銜接圓滑度、center 頭的中心
 const rig = A => P => {
+  const K = P.bend || 0, flat = f => K ? p => f(unbend(p, K)) : f; // 側彎時先攤直再量
   const B = { thigh: 0.12, extra: 0.08, tail: 0.035, ...A.blend, leg: P.soft || A.soft || 0.13 };
   const local = p => { const [y, z] = pit(p[1] - P.hip[1], p[2] - P.hip[2], P.th); return [p[0] - P.hip[0], y + 0.77, z - 0.55]; };
   const [t0, t1, t2, t3] = P.tail, TC = t => [bez3(t0[0], t1[0], t2[0], t3[0], t), bez3(t0[1], t1[1], t2[1], t3[1], t), bez3(t0[2], t1[2], t2[2], t3[2], t)];
   const tail = p => sweep(p, TC, A.tailR, A.tailW);
   const legs = p => Math.min(...P.legs.map(L => limb(p, L)));
   const inHead = p => toHead(p, P.head);
-  const body = p => {
+  const straight = p => {
     const o = local(p), a = abs(o); let d;
     const curl = P.ball ? P.curl ?? 1 : 0; // 0 = 平常的身體，1 = 縮成球，中間是過程
     if (curl < 1) d = A.torso(o, a);
@@ -85,10 +89,11 @@ const rig = A => P => {
     d = smin(d, tail(p).d, B.tail);
     return P.ground ? smax(d, -p[1], 0.05) : d;
   };
+  const body = K ? p => straight(unbend(p, K)) * clamp(len(1 / K - p[0], p[2] - BZ) * K, 0.35, 1) : straight; // 內側被壓短，距離要跟著縮
   const C = A.center || [0, 1.65, 0.2];
   const scene = p => { const b = Math.min(body(p), P.ground ? p[1] + 0.02 : 9), h = inHead(p); return len(h[0] - C[0], h[1] - C[1], h[2] - C[2]) < 1.7 ? Math.min(b, A.head(h)) : b; };
   const X = { local, tail, TC, legs, inHead };
-  return { body, scene, ...X, paint: A.paint(P, X), toes: A.toes === false ? () => 0 : p => Math.max(...P.legs.map(L => toe(paw(p, L)))) };
+  return { body, scene, ...X, paint: K ? A.paint(P, X).map(([n, f]) => [n, flat(f)]) : A.paint(P, X), toes: A.toes === false ? () => 0 : flat(p => Math.max(...P.legs.map(L => toe(paw(p, L))))) };
 };
 const inEll = (p, c, r) => (1 - len((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2])) * Math.min(...r);
 
@@ -181,4 +186,4 @@ const closed = () => join(...[1, -1].map(s => stroke(s, t => [(t - 0.5) * 0.25, 
 const dizzy = () => join(...[1, -1].flatMap(s => [1, -1].map(k => stroke(s, t => [(t - 0.5) * 0.21, k * (t - 0.5) * 0.21], 0.028))));
 return { decal, stroke, closed, dizzy };
 };
-export { COLOR, len, mix, clamp, step, smin, smax, ell, cone, sweep, bez2, bez3, abs, tri, curve, pit, toe, paw, limb, STAND, headPivot, turn, rig, inEll, mesh, pack, lin, cross, norm3, join, eyeKit };
+export { COLOR, len, mix, clamp, step, smin, smax, ell, cone, sweep, bez2, bez3, abs, tri, curve, pit, toe, paw, limb, STAND, bendAt, headPivot, turn, rig, inEll, mesh, pack, lin, cross, norm3, join, eyeKit };

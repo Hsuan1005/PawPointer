@@ -31,13 +31,20 @@ public static unsafe class Resident
     static void Create()
     {
         nint inst = GetModuleHandle(null);
-        var wc = new WNDCLASS { Proc = proc, Inst = inst, Name = ClassName };
+        var wc = new WNDCLASS { Proc = proc, Inst = inst, Name = ClassName, Cursor = LoadCursor(0, 32649) };
         RegisterClass(ref wc);
-        // LAYERED | TRANSPARENT | TOOLWINDOW | TOPMOST | NOACTIVATE：點擊直接穿透
+        // LAYERED | TRANSPARENT | TOOLWINDOW | TOPMOST | NOACTIVATE：點擊直接穿透(自由走動時除外，見 Mode)
         hwnd = CreateWindowEx(0x080800A8, testing ? ClassName : wc.Name, "", 0x80000000, 0, 0, 1, 1, 0, 0, inst, 0);
         if (hwnd == 0) throw new System.ComponentModel.Win32Exception();
         dc = CreateCompatibleDC(0);
-        var raw = new RAWINPUTDEVICE { Page = 1, Usage = 2, Flags = 0x100, Target = hwnd };
+        Mode();
+    }
+
+    /// 跟著鼠標：視窗完全穿透，並接收所有滑鼠事件。自由走動：動物本身可以點、可以拖(透明處仍穿透)，不接收其他滑鼠事件
+    static void Mode()
+    {
+        SetWindowLong(hwnd, -20, 0x08080088u | (cfg.Free ? 0u : 0x20u));
+        var raw = new RAWINPUTDEVICE { Page = 1, Usage = 2, Flags = cfg.Free ? 1u : 0x100u, Target = cfg.Free ? 0 : hwnd };
         RegisterRawInputDevices([raw], 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
     }
 
@@ -66,8 +73,8 @@ public static unsafe class Resident
             double t = clock.Elapsed.TotalSeconds;
             Frame(t);
             if (t > trimAt) { trimAt = double.MaxValue; Trim(); }
-            // 有動作時跟著螢幕更新；坐著或睡覺時慢慢來，滑鼠一動就醒
-            if (!fast) Wait(66);
+            // 有動作時跟著螢幕更新；站著坐著時睡到尾巴該換下一張圖，睡覺時慢慢來，滑鼠一動就醒
+            if (!fast) Wait(brain.Act is Act.Stand or Act.Sit ? (uint)Math.Max(10, Math.Min(66, Math.Ceiling(art.Art.Next(brain.Pose) * 1000))) : 66);
             else { DwmFlush(); if (clock.Elapsed.TotalSeconds - t < .003) Thread.Sleep(8); }
         }
     }
@@ -75,17 +82,18 @@ public static unsafe class Resident
 
     public static void Reload()
     {
-        var old = cfg.Marker;
+        var old = cfg;
         cfg = Settings.Load(); art.Use(cfg.Animal); lastDraw = double.MinValue;
-        if (on && old != cfg.Marker) ApplyCursor();
+        if (old.Free != cfg.Free) { ReleaseCapture(); brain.Release(); Mode(); fast = true; }
+        if (on && (old.Marker != cfg.Marker || old.Free != cfg.Free)) ApplyCursor();
     }
 
-    static void ApplyCursor() { if (!testing) SystemCursor.Apply(cfg.Marker); }
+    static void ApplyCursor() { if (testing) return; if (cfg.Free) SystemCursor.Restore(); else SystemCursor.Apply(cfg.Marker); }
 
     static void Switch(bool value)
     {
         on = value;
-        if (on) { brain = new(); last = clock.Elapsed.TotalSeconds; lastDraw = lastTop = double.MinValue; fast = true; ApplyCursor(); }
+        if (on) { if (!cfg.Free) brain = new(); last = clock.Elapsed.TotalSeconds; lastDraw = lastTop = double.MinValue; fast = true; ApplyCursor(); }
         else { Hide(); if (!testing) SystemCursor.Restore(); }
     }
     static void Hide() { if (visible) ShowWindow(hwnd, 0); visible = false; }
@@ -100,22 +108,26 @@ public static unsafe class Resident
 
         if (Fake != null) { var (fx, fy) = Fake(now); ci.Pos = new POINT { X = fx, Y = fy }; ci.Flags = 1; if (ci.Pos.X != fakeX) fast = true; fakeX = ci.Pos.X; }
         Loops++;
-        nint mon = MonitorFromPoint(ci.Pos, 2);
+        bool free = cfg.Free;
+        var spot = free && !brain.Held && brain.Placed ? new POINT { X = (int)brain.X, Y = (int)brain.Y } : ci.Pos; // 自由走動時看牠自己在哪個螢幕
+        nint mon = MonitorFromPoint(spot, 2);
         var mi = new MONITORINFO { Size = sizeof(MONITORINFO) };
         GetMonitorInfo(mon, ref mi);
         bool shown = ci.Flags == 1;
-        if (ShouldHide(shown, !shown && (ci.Flags == 2 || Fullscreen(mi.Monitor)), dt, ref hiddenFor)) { Hide(); fast = false; return; }
+        if (ShouldHide(shown, !shown && (ci.Flags == 2 && !free || Fullscreen(mi.Monitor)), dt, ref hiddenFor)) { Hide(); fast = false; return; }
         GetDpiForMonitor(mon, 0, out uint dpi, out _);
         int s = (int)(cfg.Size * dpi / 96);
         brain.Mark = (cfg.Marker == Marker.Original ? 16 : 8.5) * dpi / 96; // 原本的箭頭往右下延伸，要留多一點
-        brain.Step(dt, ci.Pos.X, ci.Pos.Y, s, mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B);
+        brain.Chases = art.Art.Chases;
+        if (free) brain.Roam(dt, ci.Pos.X, ci.Pos.Y, s, mi.Work.L, mi.Work.T, mi.Work.R, mi.Work.B);
+        else brain.Step(dt, ci.Pos.X, ci.Pos.Y, s, mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B);
         var act = brain.Act;
-        fast = act is not (Act.Stand or Act.Sit or Act.Sleep) || brain.Pose.Low >= 0 || brain.Pose.Lie >= 0;
+        fast = brain.Busy || act is not (Act.Stand or Act.Sit or Act.Sleep) || brain.Pose.Low >= 0 || brain.Pose.Lie >= 0;
 
         int x = (int)Math.Round(brain.X - s / 2.0), y = (int)Math.Round(brain.Y - s / 2.0);
         // 換到下一格圖就立刻重畫；其他只有特效、睡覺的呼吸需要定時畫，站著坐著完全不必
         var pose = brain.Pose; int frame = art.Art.Frame(PetArt.Mirror(pose, brain.FaceRight));
-        double gap = act is Act.Swat or Act.Dizzy ? .015 : act == Act.Sleep ? .12 : 9;
+        double gap = act is Act.Swat or Act.Dizzy or Act.Carry ? .015 : act == Act.Sleep ? .12 : 9;
         if (s != n || frame != drawnFrame || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
         {
             if (s != n) Resize(s);
@@ -161,12 +173,17 @@ public static unsafe class Resident
         switch (msg)
         {
             case 0x00FF: if (on) Mouse(l); break; // WM_INPUT，仍需交給系統清理
+            case 0x0201: if (cfg.Free && on) { if (!testing) SetCapture(h); var p = Cursor(); brain.Press(p.X, p.Y); fast = true; } return 0; // 按住動物
+            case 0x0202: ReleaseCapture(); brain.Release(); fast = true; return 0;
+            case 0x0215: brain.Release(); break; // 被其他視窗搶走滑鼠
+            case 0x0205: Menu(); return 0;
+            case 0x020A: if (cfg.Free) { brain.Wheel((short)(w >> 16)); fast = true; } return 0;
             case 0x0312: Switch(!on); return 0; // WM_HOTKEY
             case 0x007E: if (on) ApplyCursor(); break; // WM_DISPLAYCHANGE
             case MsgReload: Reload(); return 0;
             case MsgToggle: Switch(!on); return 0;
             case MsgQuit: Quit(); return 0;
-            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0);
+            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0) | (cfg.Free ? 8 : 0);
             case MsgTray:
                 if (l == 0x203) OpenSettings(); else if (l == 0x205) Menu();
                 return 0;
@@ -192,6 +209,12 @@ public static unsafe class Resident
         if ((b & 0x400) != 0) brain.Wheel(r.Mouse.Data);
     }
 
+    static POINT Cursor()
+    {
+        if (Fake != null) { var (x, y) = Fake(clock.Elapsed.TotalSeconds); return new POINT { X = x, Y = y }; }
+        var ci = new CURSORINFO { Size = sizeof(CURSORINFO) }; GetCursorInfo(ref ci); return ci.Pos;
+    }
+
     static void Quit() { Switch(false); quit = true; }
 
     static void Tray(int action)
@@ -203,13 +226,14 @@ public static unsafe class Resident
     static void Menu()
     {
         nint m = CreatePopupMenu();
-        AppendMenu(m, 0, 1, "開啟設定"); AppendMenu(m, 0, 2, on ? "暫停" : "開始"); AppendMenu(m, 0, 3, "結束");
+        AppendMenu(m, 0, 1, "開啟設定"); AppendMenu(m, 0, 4, cfg.Free ? "跟著鼠標" : "自由走動"); AppendMenu(m, 0, 2, on ? "暫停" : "開始"); AppendMenu(m, 0, 3, "結束");
         var ci = new CURSORINFO { Size = sizeof(CURSORINFO) }; GetCursorInfo(ref ci);
         SetForegroundWindow(hwnd);
         int id = TrackPopupMenu(m, 0x100, ci.Pos.X, ci.Pos.Y, 0, hwnd, 0);
         DestroyMenu(m);
-        if (id == 1) OpenSettings(); else if (id == 2) Switch(!on); else if (id == 3) Quit();
+        if (id == 1) OpenSettings(); else if (id == 2) Switch(!on); else if (id == 3) Quit(); else if (id == 4) { var c = Settings.Load(); c.Free = !cfg.Free; c.Save(); Reload(); }
     }
 
+    public static nint Window => hwnd; public static Brain Pet => brain; // 檢查用
     public static void OpenSettings() => Program.Launch("--settings");
 }

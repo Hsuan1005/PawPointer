@@ -1,11 +1,13 @@
 using PawPointer.Gfx;
 namespace PawPointer;
 
-public enum Act { Stand, Walk, Swat, Hold, Roll, Dizzy, Sit, Sleep }
+public enum Act { Stand, Walk, Swat, Hold, Roll, Dizzy, Sit, Sleep, Carry, Chase }
 
-/// T: 時間(秒)；Phase: 走路步伐；Amount: 拍地進度 0..1；Angle: 翻滾角度；Turn: 面向，0 朝向觀眾、π 背對
+/// T: 時間(秒)；Phase: 走路步伐；Amount: 拍地進度 0..1，頭暈時為回穩的程度；Angle: 翻滾角度；Turn: 面向，0 朝向觀眾、π 背對
 /// Paw: 0 左掌、1 右掌、2 雙掌；Hit: 拍到地面後的進度(0 = 沒有)；DotX,DotY: 鼠標在畫布上的位置；Low: 坐下的過程 0..1(-1 = 不在過程中)；Lie: 躺下的過程，同上；Run: 走(0)到跑(1)；Curl: 站著(0)縮成球(1)的過程，-1 = 已經是球
-public record struct Pose(Act Act, double T, double Phase = 0, double Amount = 0, double Angle = 0, double Turn = .86, int Paw = 0, double Hit = 0, double DotX = 0, double DotY = 0, double Low = -1, double Lie = -1, double Run = 0, double Curl = -1);
+/// Lift: 被抱起來的程度 0..1；FromSit: 從坐姿抱起來(否則從站姿)；Swing: 懸空時像鐘擺一樣晃的角度；Stars: 頭上冒星星
+/// Bend: 追尾巴時彎身的程度 0..1；Yaw: 追尾巴時的面向，0..2π 整圈都有圖，不靠左右翻轉
+public record struct Pose(Act Act, double T, double Phase = 0, double Amount = 0, double Angle = 0, double Turn = .86, int Paw = 0, double Hit = 0, double DotX = 0, double DotY = 0, double Low = -1, double Lie = -1, double Run = 0, double Curl = -1, double Lift = 0, bool FromSit = false, double Swing = 0, bool Stars = false, double Bend = 0, double Yaw = 0);
 
 /// 畫出動物與特效。畫布 200x200，預設面向左邊。
 public static unsafe class PetArt
@@ -20,9 +22,10 @@ public static unsafe class PetArt
         if (s.Hit > 0) Impact(g, s, right);
         s = Mirror(s, right);
         double ball = s.Act != Act.Roll ? 0 : s.Curl < 0 ? 1 : s.Curl, wide = 40 + 18 * Math.Sin(s.Act == Act.Dizzy ? 1.2 : s.Turn);
-        if (shadow) g.Ground(right ? 97 : 103, 157 + 7 * ball, wide + (48 - wide) * ball, 15, 0x1E192D, 70);
-        g.Sprite(g.Art, s, outline, right, s.Act == Act.Dizzy ? Math.Sin(s.T * 7) * 5 : 0, s.Act == Act.Sleep && s.Lie < 0 ? 1 + Math.Sin(s.T * 2.2) * .02 : 1, 110, 168);
-        if (s.Act == Act.Dizzy)
+        if (shadow && s.Lift < 1) g.Ground(right ? 97 : 103, 157 + 7 * ball, wide + (48 - wide) * ball, 15, 0x1E192D, 70 * (1 - s.Lift)); // 離地越高影子越淡
+        if (s.Act == Act.Carry) g.Sprite(g.Art, s, outline, right, s.Swing, 1, 100, 84); // 以後頸為軸搖晃
+        else g.Sprite(g.Art, s, outline, right, s.Act == Act.Dizzy ? Math.Sin(s.T * 7) * 5 * (1 - s.Amount) : 0, s.Act == Act.Sleep && s.Lie < 0 ? 1 + Math.Sin(s.T * 2.2) * .02 : 1, 110, 168);
+        if (s.Act == Act.Dizzy || s.Stars)
             for (int i = 0; i < 3; i++) { double a = s.T * 5 + i * Math.PI * 2 / 3, x = 106 + Math.Cos(a) * 44; Star(g, right ? 200 - x : x, 36 + Math.Sin(a) * 11); }
         if (s.Act == Act.Sleep && s.Lie < 0) Zzz(g, s.T, s.Turn, right);
     }

@@ -1,6 +1,6 @@
 // 公版動作：四腳動物共用。actions(身材表) → { bodies 姿勢, frames 影格, acts 各動作的範圍 }
 // 所有數字都以骨架的標準身材為準，換動物時由 fit 依身材表換算；外形由各動物的檔案負責
-import { STAND } from './lib.mjs';
+import { STAND, bendAt } from './lib.mjs';
 const { sin, cos, PI, max } = Math;
 
 const mix2 = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Array.isArray(a) ? a.map((v, i) => mix2(v, b[i], t)) : a && typeof a === 'object' ? Object.fromEntries(Object.keys(a).map(k => [k, mix2(a[k], b[k], t)])) : a;
@@ -8,7 +8,7 @@ const mix2 = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Array.isArra
 /* 身材表(都可省略，省略 = 標準身材)
    width 左右腳距、height 腿長、length 前後腳距：相對標準身材的倍率
    front / hind 前後腿粗細(半徑)、thigh 大腿的倍率 [寬, 高, 長]、tail 尾巴長度倍率
-   head [上下, 前後] 頭的位移、hang 尾巴垂下的程度(0 翹高、1 完全垂下) */
+   head [上下, 前後] 頭的位移、hang 尾巴垂下的程度(0 翹高、1 完全垂下)、chase 會不會追尾巴 */
 const fit = (P, { width = 1, height = 1, length = 1, front, hind, thigh = [1, 1, 1], tail = 1, head = [0, 0] }) => {
   const CZ = -0.3125, FOOT = 0.14, y1 = y => height === 1 ? y : y > FOOT ? FOOT + (y - FOOT) * height : y, z1 = z => length === 1 ? z : CZ + (z - CZ) * length;
   const at = p => [p[0] * width, y1(p[1]), z1(p[2])], t0 = P.tail[0], root = at(t0);
@@ -98,6 +98,20 @@ export default function actions(shape = {}) {
     tail: [[0, 0.80, -0.76], [0, 0.62, -1.16], [0.03, 0.22, -1.20], [0.05, 0.06, -0.80]], head: H([0, 0.84, 0.08], 0.2, 0.26),
   };
 
+  // 被抱起來：身體直立懸空，前腳往前垂、後腳往下晃，尾巴自然下垂。q 為輕輕踢腳的週期
+  const carried = (q = 0) => ({
+    th: 1.18, hip: [0, 0.40, -0.27], ground: false, soft: 0.11,
+    legs: [...both(s => { const f = sin(q + (s > 0 ? 0 : PI)); return { H: [s * 0.29, 0.86, 0.10], A: [s * 0.35, 0.64 + 0.04 * f, 0.40 + 0.02 * f], r: 0.16, ph: -0.45 + 0.15 * f }; }),
+      ...both(s => { const f = sin(q + (s > 0 ? PI : 0)); return { H: [s * 0.26, 0.26, -0.16], A: [s * 0.28, -0.12 + 0.03 * f, 0.05 + 0.09 * f], r: 0.165, ph: -0.35 + 0.25 * f }; })],
+    thighs: both(s => ({ c: [s * 0.27, 0.31, -0.22], r: [0.19, 0.27, 0.27] })),
+    tail: [[0, 0.30, -0.56], [0, 0.10, -0.80], [0.08 * sin(q), -0.16, -0.80], [0.20 * sin(q), -0.36, -0.66]], head: H([0, 1.17 + 0.01 * sin(2 * q), 0.0], 0.4, -0.02, 0.03 * sin(q)),
+  });
+  // 從站著抱起來的中途：前半身先離地，後腳還踩著
+  const rear = { ...carried(), th: 0.62, hip: [0, 0.62, -0.44], ground: true,
+    legs: [...both(s => ({ H: [s * 0.29, 0.86, 0.09], A: [s * 0.33, 0.52, 0.30], r: 0.165, ph: -0.35 })), ...both(s => ({ H: [s * 0.30, 0.42, -0.50], A: [s * 0.31, 0.14, -0.48], r: 0.17 }))],
+    thighs: both(s => ({ c: [s * 0.28, 0.46, -0.50], r: [0.20, 0.31, 0.26] })),
+    tail: [[0, 0.62, -0.84], [0, 0.46, -1.12], [0, 0.10, -1.14], [0, 0.02, -1.02]], head: H([0, 1.20, 0.0], 0.4, 0) };
+
   // 兩個姿勢之間的過程
   const full = P => ({ ...P, soft: P.soft || 0.13, legs: P.legs.map(l => ({ H: l.H, A: l.A, r: l.r || 0.17, ph: l.ph || 0 })), thighs: P.thighs.map(t => ({ c: t.c, r: t.r, ph: t.ph || 0 })) });
   const between = (a, b, t) => mix2(full(a), full(b), t);
@@ -105,17 +119,18 @@ export default function actions(shape = {}) {
   // ---------- 影格：取景以 200x200 畫布為準，k 為 1 單位的大小，(x,y) 為原點落點 ----------
   const seq = n => [...Array(n).keys()], swing = (i, n) => -1 + 2 * i / (n - 1);
   const bodies = [], frames = [], acts = {};
-  const body = P => bodies.push(fit(P, shape)) - 1, act = (name, list) => { acts[name] = { start: frames.length, count: list.length }; frames.push(...list); };
+  const body = P => { const F = fit(P, shape); if (F.bend) { const { p, a } = bendAt(F.head.at, F.bend); F.head = { ...F.head, at: p, yaw: F.head.yaw + a }; } return bodies.push(F) - 1; }, act = (name, list) => { acts[name] = { start: frames.length, count: list.length }; frames.push(...list); };
   // 方向：0 = 朝向觀眾，DIRS-1 = 背對觀眾，中間是面向左；右邊由程式左右翻轉
   const DIRS = 13, SIDE = 0.86, base = i => ({ body: i, head: bodies[i].head, eye: 'open', k: 50, x: 100, y: 153, yaw: SIDE, mid: 0.3 });
   const around = (name, list) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
     act(name, seq(DIRS).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => ({ ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * (1 - (f.curl || 0)), pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * (1 - (f.curl || 0)) } })); }));
     acts[name].count = list.length; acts[name].dirs = DIRS;
   };
-  const sits = seq(9).map(i => body(sit(swing(i, 9))));
-  around('Sit', sits.map(base)); around('Blink', [{ ...base(sits[4]), eye: 'closed' }]);
-  const stands = seq(9).map(i => body(stand(swing(i, 9))));
-  around('Stand', stands.map(base)); around('StandBlink', [{ ...base(stands[4]), eye: 'closed' }]);
+  const WAG = 25, MID = 12, near = [MID - 1, MID, MID + 1]; // 尾巴從一邊擺到另一邊的張數；眨眼在尾巴經過中間時，尾巴照樣在動
+  const sits = seq(WAG).map(i => body(sit(swing(i, WAG))));
+  around('Sit', sits.map(base)); around('Blink', near.map(i => ({ ...base(sits[i]), eye: 'closed' })));
+  const stands = seq(WAG).map(i => body(stand(swing(i, WAG))));
+  around('Stand', stands.map(base)); around('StandBlink', near.map(i => ({ ...base(stands[i]), eye: 'closed' })));
   around('SitDown', seq(5).map(i => base(body(between(stand(0), sit(0), (i + 1) / 6)))));
   around('Walk', seq(16).map(i => base(body(walk(i / 16 * 2 * PI)))));
   around('Jog1', seq(12).map(i => base(body(gait(i / 12 * 2 * PI, 0.33)))));
@@ -125,7 +140,7 @@ export default function actions(shape = {}) {
     const S = stand(0), A = lift(l, r), B = raise(l, r), C = press(l, r); // 抬手 → 舉高 → 拍下 → 收回
     around(n, [[S, A, 0.6], [A, B, 0.25], [A, B, 0.65], [A, B, 1], [B, C, 0.35], [B, C, 0.75], [B, C, 1], [C, S, 0.25], [C, S, 0.5], [C, S, 0.75]].map(([a, b, t]) => base(body(between(a, b, t)))));
   }
-  act('Dizzy', seq(16).map(i => { const a = i / 16 * 2 * PI, b = base(sits[4]); return { ...b, eye: 'dizzy', head: { ...b.head, roll: 0.16 * cos(a), pitch: 0.13 * sin(a) + 0.05 } }; }));
+  act('Dizzy', seq(16).map(i => { const a = i / 16 * 2 * PI, b = base(sits[MID]), yaw = 3 / (DIRS - 1) * PI; return { ...b, yaw, eye: 'dizzy', head: { ...b.head, yaw: 0.36 * sin(yaw), roll: 0.16 * cos(a), pitch: 0.10 * sin(a) + 0.015 } }; })); // 角度和坐姿的第 3 個方向相同，頭晃到最低時正好接得上
   const ease = t => t * t * (3 - 2 * t);
   around('LieDown', seq(14).map(i => { // 坐 → 趴低 → 側躺，後半段閉上眼睛
     const t = (i + 1) / 15, P = t < 0.5 ? between(sit(0), crouch, ease(t * 2)) : between(crouch, sleep, ease(t * 2 - 1));
@@ -137,5 +152,23 @@ export default function actions(shape = {}) {
     const t = (i + 1) / 9, c = ease(t), P = { ...(t < 0.5 ? between(stand(0), tuck, t * 2) : between(tuck, ball, t * 2 - 1)), ball: ball.ball, curl: c };
     return { ...base(body(P)), curl: c, eye: t < 0.5 ? 'open' : 'closed', k: 50 - 2 * c, y: 153 + 5 * c, mid: 0.3 * (1 - c) };
   }));
+  // 抱起來：從站著、從坐著各有一段過程，最後都接到懸空踢腳的循環；放下時倒著播
+  const hold = (P, t) => ({ ...base(body({ ...P, air: true })), lie: 0.75 * t });
+  around('LiftStand', seq(11).map(i => { const t = (i + 1) / 12; return hold(t < 0.5 ? between(stand(0), rear, t * 2) : { ...between(rear, carried(), t * 2 - 1), ground: false }, ease(t)); }));
+  around('LiftSit', seq(9).map(i => { const t = (i + 1) / 10; return hold({ ...between(sit(0), carried(), t), ground: t < 0.3 }, ease(t)); }));
+  around('Carry', seq(16).map(i => hold(carried(i / 16 * 2 * PI), 1)));
+  // 追尾巴：身體彎向自己的左邊繞圈，頭轉去看尾巴。原地繞一圈踏四步，腳步直接跟著面向走，所以只要換面向就會踏步
+  // 右轉由程式左右翻轉。ChaseIn 是 48 個面向各自從站直到彎身的過程，任何方向都能開始或停下
+  if (shape.chase) {
+    const hunt = q => { const w = walk(q); return { ...w, th: -0.06, hip: [0, w.hip[1], w.hip[2]],
+      tail: [[0, 0.95, -0.86], [0.02, 0.98, -1.16], [0.10 + 0.05 * sin(q), 0.88, -1.44], [0.20 + 0.12 * sin(q), 0.86 + 0.05 * cos(q), -1.74]], head: H([0.02, 1.04 + 0.02 * cos(2 * q), 0.08], 1.05, 0.16, 0.10 + 0.03 * sin(q)) }; };
+    const made = {}, at = (j, n, t) => { // 第 j 個面向(共 n 個)、彎到 t
+      const yaw = j / n * 2 * PI, step = 48 / n * j % 12, key = step + '_' + t, P = hunt(-step / 12 * 2 * PI);
+      const i = made[key] ??= body({ ...between(stand(0), P, t), bend: 1.45 * t }), s = Math.abs(sin(yaw)) * (cos(yaw) < 0 ? 0.55 : 0.36) * (sin(yaw) < 0 ? -1 : 1), f = base(i), h = f.head;
+      return { ...f, yaw, head: { ...h, yaw: h.yaw - (1 - t) * 0.4 + (1 - t) * s, pitch: h.pitch + (1 - t) * (0.20 - 0.12 * max(0, cos(yaw))) } };
+    };
+    act('ChaseIn', seq(48).flatMap(j => seq(7).map(l => at(j, 48, (l + 1) / 8)))); Object.assign(acts.ChaseIn, { count: 7, dirs: 48 });
+    act('Chase', seq(48).map(j => at(j, 48, 1)));
+  }
   return { bodies, frames, acts };
 }

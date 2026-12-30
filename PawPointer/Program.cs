@@ -14,8 +14,9 @@ public static class Program
         {
             case "--watch": Watch(int.Parse(args[1])); return;
             case "--settings": ShowSettings(); return;
+            case "--film": Film(args[1], Animal.Find(args.Length > 2 ? args[2] : null), args.Length > 3); return;
             case "--sheet": Sheet(args[1], Animal.Find(args.Length > 2 ? args[2] : null)); return;
-            case "--bench": Check.Bench(args[1]); return;
+            case "--bench": Check.Bench(args[1], args.Length > 2); return;
             case "--check": RunCheck(args[1]); return;
         }
         using var mutex = new Mutex(true, "PawPointer.Single", out bool first);
@@ -44,6 +45,31 @@ public static class Program
     [MethodImpl(MethodImplOptions.NoInlining)] static void RunCheck(string f) => Environment.ExitCode = Check.Run(f);
 
     /// 開發用：把每個動作依時間順序畫成一排，另存圖示底圖
+    /// 把「抱起來、搖晃、放下」照實際的動作邏輯拍成一格一格的圖(每列 10 格，每秒 25 格)，供製作預覽用
+    static unsafe void Film(string file, Animal animal, bool tail)
+    {
+        const int w = 300, h = 210, n = 130; var shots = new List<System.Drawing.Bitmap>(); var r = new Gfx.Renderer(animal); uint* px = (uint*)Marshal.AllocHGlobal(n * n * 4);
+        foreach (var from in tail ? new[] { "追", "坐", "斷" } : new[] { "站", "跑", "睡" })
+        {
+            Brain b = new(3); double mx = 5, my = 5; bool Ready() => from switch { "跑" => b.Pose.Run == 1, "坐" => b.Act == Act.Sit && b.Pose.Low < 0, "睡" => b.Act == Act.Sleep && b.Pose.Lie < 0, _ => b.Act == Act.Stand && b.Turn < 1.2 && b.Pose.Low < 0 };
+            for (int seed = 3; seed < 40; seed++) { b = new(seed); int i = 0; for (; i < 60 * 200 && !(i > 60 && Ready()); i++) b.Roam(1 / 60.0, mx, my, n, 0, 0, 1920, 1040); if (Ready() && b.X is > 500 and < 1400 && b.Y is > 300 and < 900) break; }
+            double ox = b.X - w / 2, oy = b.Y - 125, x = b.X, y = b.Y; mx = x; my = y;
+            if (tail) { b.Chases = true; b.Play(); }
+            for (int f = 0; f < (tail ? 150 : 92); f++)
+            {
+                double t = f / 25.0; if (f <= 8) { x = mx = b.X; y = my = b.Y; ox = x - w / 2; oy = y - 125; } if (tail) { if (from == "斷" && f == 60) b.Press(mx = b.X, my = b.Y); if (from == "斷" && f is > 60 and < 110) { mx = b.X; my = 0; double u = Math.Min(1, (f - 60) / 14.0); mx = x; my = y - 45 * u * u * (3 - 2 * u); } if (from == "斷" && f == 110) b.Release(); }
+                else if (f == 8) b.Press(x, y); if (!tail && f == 62) b.Release();
+                if (!tail && f >= 8 && f < 62) { double u = Math.Min(1, (t - .32) / .5); mx = x + (t > .7 ? 55 * Math.Sin((t - .7) * 4.2) : 0); my = y - 45 * u * u * (3 - 2 * u); }
+                for (int k = 0; k < 4; k++) b.Roam(.01, mx, my, n, 0, 0, 1920, 1040);
+                r.Draw(px, n, b.Pose, true, b.FaceRight);
+                var shot = new System.Drawing.Bitmap(w, h); using var g = System.Drawing.Graphics.FromImage(shot); g.Clear(System.Drawing.Color.FromArgb(0xB9, 0xCD, 0xC6));
+                using var pic = new System.Drawing.Bitmap(n, n, n * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)px); g.DrawImage(pic, (int)(b.X - ox) - n / 2, (int)(b.Y - oy) - n / 2, n, n); shots.Add(shot);
+            }
+        }
+        using var film = new System.Drawing.Bitmap(w * 10, h * ((shots.Count + 9) / 10)); using (var g = System.Drawing.Graphics.FromImage(film)) for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], i % 10 * w, i / 10 * h, w, h);
+        film.Save(file);
+    }
+
     static unsafe void Sheet(string file, Animal animal)
     {
         const int c = 130, w = 14;

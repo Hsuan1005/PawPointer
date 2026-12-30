@@ -28,6 +28,11 @@ public static class Native
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct NOTIFYICONDATA { public int Size; public nint H; public uint Id, Flags, Callback; public nint Icon; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Tip; }
     [DllImport("user32", EntryPoint = "RegisterClassW", CharSet = CharSet.Unicode)] public static extern ushort RegisterClass(ref WNDCLASS c);
     [DllImport("user32", EntryPoint = "DefWindowProcW")] public static extern nint DefWindowProc(nint h, uint m, nint w, nint l);
+    [DllImport("user32", EntryPoint = "SetWindowLongW")] public static extern int SetWindowLong(nint h, int i, uint v);
+    [DllImport("user32", EntryPoint = "GetWindowLongW")] public static extern uint GetWindowLong(nint h, int i);
+    [DllImport("user32")] public static extern nint SetCapture(nint h);
+    [DllImport("user32")] public static extern bool ReleaseCapture();
+    [DllImport("user32", EntryPoint = "LoadCursorW")] public static extern nint LoadCursor(nint h, nint id);
     [DllImport("user32")] public static extern bool DestroyWindow(nint h);
     [DllImport("user32")] public static extern bool ShowWindow(nint h, int c);
     [DllImport("user32", EntryPoint = "PeekMessageW")] public static extern bool PeekMessage(out MSG m, nint h, uint a, uint b, uint r);

@@ -41,7 +41,7 @@ const paint = (P, X) => {
     ['cream', p => chest(X.local(p))],
     ['cream', p => { const o = X.local(p); return Math.min(0.415 - o[1] - 0.25 * (o[2] + 0.33) ** 2, 0.29 - Math.abs(o[0]), o[2] + 0.66, o[1] - 0.27, X.legs(p) - 0.05); }],
   ] : [
-    ['cream', p => { const o = X.local(p); return Math.min((0.30 - Math.abs(o[0])) * 0.8, smax(o[2] - 0.12, 0.50 - o[1], 0.1), o[2] + 0.72); }],
+    ['cream', p => { const o = X.local(p); return Math.min((0.30 - Math.abs(o[0])) * 0.8, smax(o[2] - 0.12, 0.50 - o[1], 0.1), o[2] + 0.72, P.air ? 0.92 - o[1] : 1); }], // 被抱起來時看得到後頸，那裡是背毛的顏色
     ['fur', p => 0.022 - X.legs(p)],
   ];
   paint.push(['dark', p => inEll(X.local(p), [0, 1.19, -0.50], [0.47, 0.27, 0.34])]);

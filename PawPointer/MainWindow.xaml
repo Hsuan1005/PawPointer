@@ -1,6 +1,6 @@
 <Window x:Class="PawPointer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PawPointer"
-        Title="爪爪鼠標設定" Width="760" Height="730" MinWidth="560" MinHeight="600" WindowStartupLocation="CenterScreen"
+        Title="爪爪鼠標設定" Width="760" Height="780" MinWidth="560" MinHeight="600" WindowStartupLocation="CenterScreen"
         Background="#DCE8E3" Foreground="#1E3432" FontFamily="Microsoft JhengHei UI" FontSize="15" UseLayoutRounding="True">
   <Window.Resources>
     <Style x:Key="Pill" TargetType="RadioButton">
@@ -37,7 +37,7 @@
   <Grid Margin="20">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
     <DockPanel Margin="6,6,6,0">
-      <TextBlock DockPanel.Dock="Top" Text="今天讓誰跟著鼠標？" FontSize="25" FontWeight="Bold" Margin="0,0,0,18"/>
+      <TextBlock DockPanel.Dock="Top" Text="今天讓誰陪你？" FontSize="25" FontWeight="Bold" Margin="0,0,0,18"/>
       <ScrollViewer VerticalScrollBarVisibility="Auto"><WrapPanel x:Name="Cards"/></ScrollViewer>
     </DockPanel>
     <Border Grid.Column="1" Background="#F3F8F5" CornerRadius="24" Padding="22">
@@ -55,8 +55,13 @@
           <TextBlock x:Name="AnimalName" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,6,0,12"/>
           <DockPanel><TextBlock x:Name="SizeText" DockPanel.Dock="Right" Foreground="#4A6662"/><TextBlock Text="大小" FontWeight="Bold"/></DockPanel>
           <Slider x:Name="SizeBar" Minimum="50" Maximum="180" Margin="0,8,0,14" IsMoveToPointEnabled="True" AutomationProperties.Name="大小" ValueChanged="OnSize"/>
-          <TextBlock Text="點擊位置標記" FontWeight="Bold" Margin="0,0,0,8"/>
-          <WrapPanel x:Name="Markers"/>
+          <TextBlock Text="玩法" FontWeight="Bold" Margin="0,0,0,8"/>
+          <WrapPanel x:Name="Modes"/>
+          <TextBlock x:Name="FreeHint" Text="牠會自己在桌面上散步、玩耍、睡覺，鼠標恢復原樣。點牠會揮掌，按住可以抱起來帶到別處，在牠身上滾滾輪會翻滾，按右鍵有選單。" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,2,0,8"/>
+          <StackPanel x:Name="MarkerRow">
+            <TextBlock Text="點擊位置標記" FontWeight="Bold" Margin="0,6,0,8"/>
+            <WrapPanel x:Name="Markers"/>
+          </StackPanel>
           <CheckBox x:Name="OutlineBox" Content="白色貼紙外框" Margin="0,6,0,0" VerticalContentAlignment="Center" Click="OnOutline"/>
         </StackPanel></ScrollViewer>
       </DockPanel>
