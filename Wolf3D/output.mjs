@@ -23,7 +23,7 @@ fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/' + name + '.g
 
 const code = fs.readFileSync('viewer.js', 'utf8').replace('./dist/wolf.glb', `./dist/${name}.glb`);
 const out = await build({ stdin: { contents: code, resolveDir: process.cwd() }, define: { VIEW: JSON.stringify(view), LOOK: JSON.stringify(look) }, bundle: true, minify: true, format: 'iife', write: false, loader: { '.glb': 'binary' } });
-fs.writeFileSync(`dist/${name}_preview.html`, fs.readFileSync('viewer.html', 'utf8').replace('小狼 3D 模型', title).replace('/*BUNDLE*/', () => out.outputFiles[0].text.replaceAll('</script', '<\\/script')));
+fs.writeFileSync(`dist/${name}_preview.html`, fs.readFileSync('viewer.html', 'utf8').replace('波萬 3D 模型', title).replace('/*BUNDLE*/', () => out.outputFiles[0].text.replaceAll('</script', '<\\/script')));
 for (const n of nodes) { // 檢查：封閉網格、三角形朝外
   let flip = 0; const { P, N, I } = n.m, v = i => P.slice(i * 3, i * 3 + 3);
   for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [v(I[i]), v(I[i + 1]), v(I[i + 2])], f = cross(b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])), m = N.slice(I[i] * 3, I[i] * 3 + 3); if (f[0] * m[0] + f[1] * m[1] + f[2] * m[2] < -1e-9) flip++; }

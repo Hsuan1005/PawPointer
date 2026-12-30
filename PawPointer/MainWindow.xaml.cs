@@ -96,7 +96,7 @@ public partial class MainWindow : Window
             r.Checked += (_, _) => { cfg.Marker = m; Changed(); };
             Markers.Children.Add(r);
         }
-        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; UpdateBox.IsChecked = cfg.Update; TestBox.IsChecked = cfg.Test; UpdateHint.Text = "目前版本 " + Update.Version; ShowStartup(true);
+        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; UpdateBox.IsChecked = cfg.Update; TestBox.IsChecked = cfg.Test; UpdateHint.Text = "版本 " + Update.Version; ShowStartup(true);
         anim.Tick += (_, _) => Animate();
         // 視窗不在最前面時停止預覽動畫，省電
         Activated += (_, _) => { anim.Start(); ShowStartup(true); }; // 可能剛在工作管理員裡改過
@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         if (Store.Has(cfg.Animal)) { Fetching.Visibility = Visibility.Collapsed; if (!Preview.Moving) Preview.Animal = cfg.Animal; return; }
         bool busy = (state & 16) != 0; double part = Store.Progress(cfg.Animal);
         Fetching.Visibility = Visibility.Visible; FetchBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed; Retry.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        FetchBar.Value = part; FetchText.Text = busy ? $"正在下載{cfg.Animal.Name}… {part * 100:0}%" : $"{cfg.Animal.Name}下載不了。請檢查網路，並確認程式放在可以寫入的資料夾。";
+        FetchBar.Value = part; FetchText.Text = busy ? $"正在下載{cfg.Animal.Name}… {part * 100:0}%" : $"{cfg.Animal.Name}下載不了。請檢查網路，並確認資料夾可以寫入。";
     }
     void OnRetry(object s, RoutedEventArgs e) { ShowFetch(16); Native.PostMessage(Pet_, Resident.MsgReload, 0, 0); }
 
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
     void ShowCheck()
     {
         if (checking is not { HasExited: true }) return;
-        UpdateHint.Text = checking.ExitCode switch { Update.Latest => "已經是最新版", Update.Failed => "更新不了，請檢查網路，稍後再試。", Update.Busy => "正在更新中，請稍等。", _ => "已換上新版，重新打開程式後生效。" } + "\n目前版本 " + Update.Version;
+        UpdateHint.Text = checking.ExitCode switch { Update.Latest => "已經是最新版", Update.Failed => "更新不了，請檢查網路。", Update.Busy => "正在更新中，請稍等。", _ => "已換上新版，重新打開程式後生效。" } + "\n版本 " + Update.Version;
         checking.Dispose(); checking = null;
     }
 

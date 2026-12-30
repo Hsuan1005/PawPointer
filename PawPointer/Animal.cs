@@ -5,8 +5,8 @@ public record Animal(string Id, string Name)
 {
     public static readonly Animal[] All =
     [
-        new("wolf", "小狼"),
-        new("dog", "黑狗"),
+        new("wolf", "波萬"),
+        new("dog", "貝莉"),
         new("shiba", "小魯"),
         new("gray", "溫尼"),
     ];

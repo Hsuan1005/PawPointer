@@ -1,4 +1,4 @@
-// 幼犬體型：黑狗、小魯、溫尼共用的頭形、鼻子、軀幹、腿與嘴線。新動物只要補上耳朵、尾巴和毛色
+// 幼犬體型：貝莉、小魯、溫尼共用的頭形、鼻子、軀幹、腿與嘴線。新動物只要補上耳朵、尾巴和毛色
 import { smin, smax, ell, cone, clamp, abs, norm3, paw, STAND, headPivot, limb, mesh, rig, pack, len, mix, step } from './lib.mjs';
 
 // 平滑通過各點的曲線(自然三次樣條)，曲率連續，表面不會有折痕

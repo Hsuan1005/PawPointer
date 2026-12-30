@@ -1,4 +1,4 @@
-// 小狼的外形。動作在 actions.mjs，骨架與工具在 lib.mjs
+// 波萬(小狼)的外形。動作在 actions.mjs，骨架與工具在 lib.mjs
 import { COLOR, len, mix, clamp, step, smin, smax, ell, cone, sweep, bez2, abs, tri, curve, paw, limb, STAND, headPivot, rig, inEll, mesh, join, eyeKit } from './lib.mjs';
 Object.assign(COLOR, { fur: '#7a4d56', dark: '#49362f', cream: '#e2d2bf', ear: '#b48d8a', gold: '#e0a03a', black: '#030303', white: '#ffffff', line: '#2a1a1c' });
 
@@ -74,7 +74,7 @@ const noseF = p => smin(ell(p, [0, 1.424, 0.944], [0.127, 0.066, 0.074]), ell(p,
 const HEADBOX = [[-0.9, 0.85, -0.55], [0.9, 2.6, 1.1]], NOSEBOX = [[-0.2, 1.25, 0.75], [0.2, 1.55, 1.1]];
 const solo = { scene: head, toes: () => 0 };
 export default {
-  title: '小狼 3D 模型', shape: {}, // 身材表：空白 = 骨架的標準身材
+  title: '波萬 3D 模型', shape: {}, // 身材表：空白 = 骨架的標準身材
   mats: [['Clay', 0.46, 0, 1], ['Glossy', 0.2, 0, 0.4], ['Light', 1, 1, 1]], look: {}, view: {}, bodyMat: 0,
   body: (P, cell, box) => { const S = pose(P); return mesh(S.body, ...box, S.paint, S, cell); },
   parts: cell => ({ // mat 為材質編號，eye 表示只在那種眼神出現

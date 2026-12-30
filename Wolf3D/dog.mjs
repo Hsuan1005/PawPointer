@@ -1,4 +1,4 @@
-// 黑狗的外形。動作在 actions.mjs，骨架與工具在 lib.mjs；數值照三視圖量，只有耳朵改得比草圖服貼
+// 貝莉(黑狗)的外形。動作在 actions.mjs，骨架與工具在 lib.mjs；數值照三視圖量，只有耳朵改得比草圖服貼
 import { spline, round, poly, EX, EY, PHI, EYEZ, skull, nose, puppy, PUP, SHAPE, faceZ, smile, line, upright, blob } from './pup.mjs';
 import { COLOR, smin, smax, ell, cone, sweep, bez3, clamp, abs, norm3, lin, limb, paw, rig, STAND, headPivot, mesh, join, pack, len, mix, step, eyeKit } from './lib.mjs';
 Object.assign(COLOR, { fur: '#ffffff', chin: '#8f857b', gold: '#eaa246', black: '#060606', nose: '#26282a', line: '#1a1512', white: '#ffffff', lid: '#b98a5e' });
@@ -93,7 +93,7 @@ const solo = { scene: head, toes: () => 0 }, HEADBOX = [[-1.15, 0.88, -0.62], [1
 const headMesh = (cell, occ = solo) => dye(mesh(head, ...HEADBOX, [], occ, cell)), noseMesh = (cell, occ = solo) => mesh(nose, [-0.2, 1.22, 0.78], [0.2, 1.55, 1.1], [['nose', () => 1]], occ, cell);
 const bodyMesh = (P, cell, box) => { const S = pose(P); return dye(mesh(S.body, ...box, [], S, cell), S, P); };
 export default {
-  title: '黑狗 3D 模型',
+  title: '貝莉 3D 模型',
   shape: { ...SHAPE, hang: 1, chase: true }, // 身材表，說明在 actions.mjs
   mats: [['Clay', 0.48, 0, 0.95], ['Glossy', 0.26, 0, 0.32], ['Light', 0.5, 0.8, 1], ['Body', 0.47, 0, 0.8], ['Line', 0.5, 0, 0.5]], bodyMat: 3,
   look: { soft: 0.12, side: 0.9, dim: [0.38, 0.47], sun: 1.2, env: 1.08, boxes: [[-5, 8, 7, 11, 6, 6], [9, 4, -4, 3, 9, 1.5], [-9, 4, -4, 3, 9, 1.5]] },

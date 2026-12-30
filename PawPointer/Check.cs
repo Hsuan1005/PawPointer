@@ -701,6 +701,19 @@ static class Check
         for (int i = 0; i < cards.Length; i++) { cards[(i + 1) % cards.Length].IsChecked = true; Wait(.1); var a = Animal.All[(i + 1) % cards.Length]; picked &= Settings.Load().Animal == a && w.Preview.Animal == a && w.AnimalName.Text == a.Name && cards.Count(c => c.IsChecked == true) == 1; }
         var modes = w.Modes.Children.OfType<System.Windows.Controls.RadioButton>().ToArray(); modes[1].IsChecked = true; Wait(.1); bool mode = Settings.Load().Free && w.FreeHint.IsVisible && !w.MarkerRow.IsVisible; modes[0].IsChecked = true; Wait(.1); mode &= !Settings.Load().Free && w.MarkerRow.IsVisible; Is("玩法可以切換", mode); if (Environment.GetEnvironmentVariable("SHOW_FREE") == "1") modes[1].IsChecked = true;
         Is("每張動物卡片都選得到", picked, cards.Length); cards[Animal.All.Length - 1].IsChecked = true; keep.Save(); Wait(.3);
+        // 右欄在每種狀態都要一眼看完，不必捲動；各存一張截圖
+        string tall = ""; string version = w.UpdateHint.Text;
+        void See(string name, string file, Action set) { set(); Wait(.1); if (w.Side.ScrollableHeight > 0) tall += $" {name}多出{w.Side.ScrollableHeight:0}"; Shot(w, file); }
+        See("平常", png, () => { });
+        See("自由走動", png.Replace(".png", ".free.png"), () => { w.FreeHint.Visibility = Visibility.Visible; w.MarkerRow.Visibility = Visibility.Collapsed; });
+        w.FreeHint.Visibility = Visibility.Collapsed; w.MarkerRow.Visibility = Visibility.Visible;
+        See("下載中", png.Replace(".png", ".fetch.png"), () => { w.Fetching.Visibility = w.FetchBar.Visibility = Visibility.Visible; w.Retry.Visibility = Visibility.Collapsed; w.FetchBar.Value = .4; w.FetchText.Text = "正在下載小魯… 40%"; });
+        See("下載不了", png.Replace(".png", ".fail.png"), () => { w.FreeHint.Visibility = Visibility.Visible; w.MarkerRow.Visibility = w.FetchBar.Visibility = Visibility.Collapsed; w.Retry.Visibility = Visibility.Visible; w.FetchText.Text = "小魯下載不了。請檢查網路，並確認資料夾可以寫入。"; w.UpdateHint.Text = "更新不了，請檢查網路。\n" + version; });
+        Is("設定視窗不用捲動就看得到全部選項", tall == "", tall);
+    }
+
+    static void Shot(MainWindow w, string png)
+    {
         var root = (FrameworkElement)w.Content;
         var v = new DrawingVisual();
         using (var dc = v.RenderOpen())

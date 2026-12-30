@@ -25,14 +25,16 @@
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#C94F35"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#C94F35"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="16,11"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="16,11" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center"/></Border>
+        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value=".88"/></Trigger>
           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1E3432"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/><Setter Property="Width" Value="48"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style x:Key="Tick" TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
   </Window.Resources>
   <Grid Margin="20">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
@@ -47,33 +49,39 @@
           <TextBlock x:Name="Hint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,10,0,0"/>
           <Button Style="{StaticResource Btn}" Background="#DCE8E3" Foreground="#1E3432" Margin="0,10,0,0" Content="結束程式並還原鼠標" Click="OnQuit"/>
         </StackPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+        <!-- 內容固定寬度，需要捲動時捲軸落在右邊的留白裡，不會擠到內容 -->
+        <ScrollViewer x:Name="Side" VerticalScrollBarVisibility="Auto" Margin="0,0,-18,0"><StackPanel Width="296" HorizontalAlignment="Left">
           <Grid Height="164">
             <Ellipse Fill="#BFD6CE" Width="200" Height="56" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
             <p:PetView x:Name="Preview" Width="176" Height="176" Margin="0,-12,0,0"/>
           </Grid>
           <TextBlock x:Name="AnimalName" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,8"/>
           <StackPanel x:Name="Fetching" Margin="0,0,0,12" Visibility="Collapsed">
-            <TextBlock x:Name="FetchText" TextWrapping="Wrap" FontSize="13" Foreground="#4A6662" Margin="0,0,0,6"/>
-            <ProgressBar x:Name="FetchBar" Height="8" Maximum="1" Foreground="#C94F35" Background="#DCE8E3" BorderThickness="0" AutomationProperties.Name="下載進度"/>
-            <Button x:Name="Retry" Style="{StaticResource Btn}" Background="#DCE8E3" Foreground="#1E3432" Content="重新下載" Visibility="Collapsed" Click="OnRetry"/>
+            <DockPanel>
+              <Button x:Name="Retry" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5" Background="#DCE8E3" Foreground="#1E3432" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" Content="重新下載" Visibility="Collapsed" Click="OnRetry"/>
+              <TextBlock x:Name="FetchText" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" VerticalAlignment="Center" Margin="2,0,0,0"/>
+            </DockPanel>
+            <ProgressBar x:Name="FetchBar" Height="8" Margin="0,6,0,0" Maximum="1" Foreground="#C94F35" Background="#DCE8E3" BorderThickness="0" AutomationProperties.Name="下載進度"/>
           </StackPanel>
-          <DockPanel><TextBlock x:Name="SizeText" DockPanel.Dock="Right" Foreground="#4A6662"/><TextBlock Text="大小" FontWeight="Bold"/></DockPanel>
-          <Slider x:Name="SizeBar" Minimum="50" Maximum="180" Margin="0,8,0,14" IsMoveToPointEnabled="True" AutomationProperties.Name="大小" ValueChanged="OnSize"/>
-          <TextBlock Text="玩法" FontWeight="Bold" Margin="0,0,0,8"/>
-          <WrapPanel x:Name="Modes"/>
-          <TextBlock x:Name="FreeHint" Text="牠會自己在桌面上散步、玩耍、睡覺，鼠標恢復原樣。點牠會揮掌，按住可以抱起來帶到別處，在牠身上滾滾輪會翻滾，按右鍵有選單。" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,2,0,8"/>
-          <StackPanel x:Name="MarkerRow">
-            <TextBlock Text="點擊位置標記" FontWeight="Bold" Margin="0,6,0,8"/>
-            <WrapPanel x:Name="Markers"/>
-          </StackPanel>
-          <CheckBox x:Name="OutlineBox" Content="白色貼紙外框" Margin="0,6,0,0" VerticalContentAlignment="Center" Click="OnOutline"/>
-          <CheckBox x:Name="StartupBox" Content="開機自動啟動" Margin="0,10,0,0" VerticalContentAlignment="Center" ToolTip="登入 Windows 後動物會自己出來，不會跳出這個視窗" Click="OnStartup"/>
-          <TextBlock x:Name="StartupHint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,4,0,0" Visibility="Collapsed" Text="Windows 不允許更改這個設定，可能是電腦管理員限制了。"/>
-          <CheckBox x:Name="UpdateBox" Content="自動更新" Margin="0,10,0,0" VerticalContentAlignment="Center" ToolTip="有新版時自動下載並換上，動物會重新出場一次" Click="OnUpdateBox"/>
-          <CheckBox x:Name="TestBox" Content="也收測試版" Margin="0,10,0,0" VerticalContentAlignment="Center" ToolTip="每次修改都會收到，可能還有問題" Click="OnUpdateBox"/>
-          <Button x:Name="CheckNow" Style="{StaticResource Btn}" Background="#DCE8E3" Foreground="#1E3432" FontSize="13" Margin="0,12,0,0" Content="立即檢查更新" Click="OnCheckNow"/>
-          <TextBlock x:Name="UpdateHint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,6,0,0"/>
+          <DockPanel Margin="0,2,0,10">
+            <TextBlock Text="大小" Style="{StaticResource Label}"/>
+            <TextBlock x:Name="SizeText" DockPanel.Dock="Right" Width="48" TextAlignment="Right" VerticalAlignment="Center" Foreground="#4A6662"/>
+            <Slider x:Name="SizeBar" Minimum="50" Maximum="180" VerticalAlignment="Center" IsMoveToPointEnabled="True" AutomationProperties.Name="大小" ValueChanged="OnSize"/>
+          </DockPanel>
+          <DockPanel><TextBlock Text="玩法" Style="{StaticResource Label}" Margin="0,0,0,8"/><WrapPanel x:Name="Modes"/></DockPanel>
+          <TextBlock x:Name="FreeHint" Text="牠會自己在桌面上散步、玩耍、睡覺，鼠標恢復原樣。點牠會揮掌，按住可以抱起來帶到別處，在牠身上滾滾輪會翻滾，按右鍵有選單。" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,0,0,4"/>
+          <DockPanel x:Name="MarkerRow"><TextBlock Text="鼠標" Style="{StaticResource Label}" Margin="0,0,0,8"/><WrapPanel x:Name="Markers"/></DockPanel>
+          <UniformGrid Columns="2" Margin="0,6,0,0">
+            <CheckBox x:Name="OutlineBox" Content="白色貼紙外框" Style="{StaticResource Tick}" Click="OnOutline"/>
+            <CheckBox x:Name="StartupBox" Content="開機自動啟動" Style="{StaticResource Tick}" ToolTip="登入 Windows 後動物會自己出來，不會跳出這個視窗" Click="OnStartup"/>
+            <CheckBox x:Name="UpdateBox" Content="自動更新" Style="{StaticResource Tick}" ToolTip="有新版時自動下載並換上，動物會重新出場一次" Click="OnUpdateBox"/>
+            <CheckBox x:Name="TestBox" Content="也收測試版" Style="{StaticResource Tick}" ToolTip="每次修改都會收到，可能還有問題" Click="OnUpdateBox"/>
+          </UniformGrid>
+          <TextBlock x:Name="StartupHint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,0,0,6" Visibility="Collapsed" Text="Windows 不允許更改開機自動啟動，可能是電腦管理員限制了。"/>
+          <DockPanel Margin="0,4,0,0">
+            <Button x:Name="CheckNow" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5" Background="#DCE8E3" Foreground="#1E3432" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" Content="立即檢查更新" Click="OnCheckNow"/>
+            <TextBlock x:Name="UpdateHint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" VerticalAlignment="Center" Margin="2,0,0,0"/>
+          </DockPanel>
         </StackPanel></ScrollViewer>
       </DockPanel>
     </Border>
