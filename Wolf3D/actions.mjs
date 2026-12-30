@@ -122,9 +122,9 @@ export default function actions(shape = {}) {
   const body = P => { const F = fit(P, shape); if (F.bend) { const { p, a } = bendAt(F.head.at, F.bend); F.head = { ...F.head, at: p, yaw: F.head.yaw + a }; } return bodies.push(F) - 1; }, act = (name, list) => { acts[name] = { start: frames.length, count: list.length }; frames.push(...list); };
   // 方向：0 = 朝向觀眾，DIRS-1 = 背對觀眾，中間是面向左；右邊由程式左右翻轉
   const DIRS = 13, SIDE = 0.86, base = i => ({ body: i, head: bodies[i].head, eye: 'open', k: 50, x: 100, y: 153, yaw: SIDE, mid: 0.3 });
-  const around = (name, list) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
-    act(name, seq(DIRS).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => ({ ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * (1 - (f.curl || 0)), pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * (1 - (f.curl || 0)) } })); }));
-    acts[name].count = list.length; acts[name].dirs = DIRS;
+  const around = (name, list, dirs = DIRS) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
+    act(name, seq(dirs).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => { const free = (1 - (f.curl || 0)) * (1 - (f.aim || 0)); return { ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * free, pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * free } }; }); })); // aim：頭對準正前方的東西，不轉向觀眾
+    acts[name].count = list.length; acts[name].dirs = dirs;
   };
   const WAG = 25, MID = 12, near = [MID - 1, MID, MID + 1]; // 尾巴從一邊擺到另一邊的張數；眨眼在尾巴經過中間時，尾巴照樣在動
   const sits = seq(WAG).map(i => body(sit(swing(i, WAG))));
@@ -165,6 +165,28 @@ export default function actions(shape = {}) {
   act('SitDownShut', seq(8).map(i => ({ ...woozy({ ...base(body(between(stand(0), sit(0), (i + 1) / 9))), lie: 0 }), eye: 'closed' }))); // 腿軟跌坐，閉著眼睛
   act('HeadShake', seq(17).map(i => { const s = swing(i, 17), f = woozy({ ...base(sits[MID]), lie: 0 }), h = f.head; return { ...f, eye: 'closed', head: { ...h, yaw: h.yaw + 0.62 * s, roll: h.roll - 0.24 * s, pitch: h.pitch + 0.05 * s * s } }; })); // 坐著甩頭：從一邊到另一邊，正中間和坐著閉眼時相同
   act('LiftSitDizzy', seq(9).map(i => { const t = (i + 1) / 10; return woozy(hold({ ...between(sit(0), carried(), t), ground: t < 0.3 }, ease(t))); }));
+  // ---------- 閒著時的小動作：都從站姿開始、回到站姿 ----------
+  const upTail = (t, y = 0) => droop([[0, 1.02 + y, -0.86], [0, 1.26 + y, -1.06], [0.14 * t, 1.54 + y, -1.12], [0.30 * t, 1.82 + y, -1.02]], hang(t, 0.5, 0.05 + y));
+  // 打噴嚏：慢慢仰頭吸氣 → 猛然往前低頭 → 站好
+  const inhale = { ...stand(0), th: 0.09, hip: [0, 0.75, -0.57], head: H([0, 1.17, -0.05], 0.4, -0.40), tail: up(0.3) };
+  const achoo = { ...stand(0), th: -0.20, hip: [0, 0.80, -0.53], head: H([0, 0.80, 0.24], 0.4, 0.42), tail: upTail(-0.3), // 前腳往前撐住
+    legs: [...both(s => ({ H: [s * 0.31, 0.46, 0.10], A: [s * 0.34, 0.14, 0.24] })), ...STAND.legs.slice(2)] };
+  around('Sneeze', [...seq(6).map(i => [stand(0), inhale, ease((i + 1) / 6), i > 3]), ...[0.4, 0.8, 1].map(t => [inhale, achoo, t, true]), ...seq(5).map(i => [achoo, stand(0), ease((i + 1) / 6), i < 2])].map(([a, b, t, shut]) => ({ ...base(body(between(a, b, t))), eye: shut ? 'closed' : 'open' })));
+  // 刨地：前半身壓低，兩隻前腳輪流往後扒，屁股翹高
+  const dig = q => { const paw = (s, o) => { const a = q + o, up = max(0, sin(a)); return { H: [s * 0.27, 0.44, 0.12], A: [s * 0.17, 0.14 + 0.20 * up, 0.27 - 0.27 * cos(a)], r: 0.16, ph: -0.35 * cos(a) - 0.3 * up }; }; // 往前伸時抬起，往後扒時貼地
+    return { ...stand(0), th: -0.27 + 0.02 * sin(2 * q), hip: [0.02 * sin(q), 0.80 + 0.015 * sin(2 * q), -0.55], legs: [paw(1, 0), paw(-1, PI), ...both(s => ({ H: [s * 0.32, 0.56, -0.76], A: [s * 0.36, 0.14, -0.76] }))],
+      tail: upTail(sin(q)), head: H([0.03 * sin(q), 0.74 + 0.02 * cos(2 * q), 0.20], 0.4, 0.34, 0.05 * sin(q)) }; };
+  around('DigIn', seq(5).map(i => base(body(between(stand(0), dig(0), ease((i + 1) / 6))))));
+  around('Dig', seq(14).map(i => base(body(dig(i / 14 * 2 * PI)))));
+  // 咬住地上的東西往後拖：嘴固定在同一點(GRIP)，身體往後坐，後腳一直打滑。鼠標在正後方時會先繞到旁邊，所以只需要前面的方向
+  const GRIP = [0, 0.24, 1.16], MOUTH = [0.15, 0.89]; // 嘴在頭部模型裡的位置，從頭的轉軸量起 [高, 前]
+  const bite = (pitch, roll) => { const y = MOUTH[0] * cos(roll), z = MOUTH[1], hz = GRIP[2] - (y * sin(pitch) + z * cos(pitch)), { length = 1, head = [0, 0] } = shape; // 先扣掉身材表會加上的位移
+    return H([MOUTH[0] * sin(roll), GRIP[1] - (y * cos(pitch) - z * sin(pitch)) - head[0], -0.3125 + (hz - head[1] + 0.3125) / length], 0, pitch, roll); };
+  const tug = q => { const h = 0.5 - 0.5 * cos(q), slip = (s, o) => { const a = 2 * q + o; return { H: [s * 0.32, 0.50 - 0.11 * h, -0.74 - 0.20 * h], A: [s * 0.37, 0.14 + 0.08 * max(0, cos(a)), -0.70 - 0.08 * h + 0.15 * sin(a)] }; };
+    return { ...stand(0), th: -0.24 + 0.06 * h, hip: [0, 0.75 - 0.13 * h, -0.54 - 0.22 * h], legs: [...both(s => ({ H: [s * 0.29, 0.42 - 0.03 * h, 0.12 - 0.13 * h], A: [s * 0.33, 0.14, 0.40], r: 0.165 })), slip(1, 0), slip(-1, PI)],
+      thighs: STAND.thighs.map(t => ({ ...t, c: [t.c[0], t.c[1] - 0.12 * h, t.c[2] - 0.21 * h] })), tail: upTail(sin(q), -0.10 * h).map(p => [p[0], p[1], p[2] - 0.21 * h]), head: bite(0.30 - 0.07 * h, 0.09 * sin(2 * q)) }; };
+  around('BiteIn', seq(5).map(i => { const t = ease((i + 1) / 6); return { ...base(body(between(stand(0), tug(0), t))), aim: t }; }), 9);
+  around('Bite', seq(16).map(i => ({ ...base(body(tug(i / 16 * 2 * PI))), aim: 1, eye: i > 4 && i < 12 ? 'closed' : 'open' })), 9);
   // 追尾巴：身體彎向自己的左邊繞圈，頭轉去看尾巴。原地繞一圈踏四步，腳步直接跟著面向走，所以只要換面向就會踏步
   // 右轉由程式左右翻轉。ChaseIn 是 48 個面向各自從站直到彎身的過程，任何方向都能開始或停下
   if (shape.chase) {

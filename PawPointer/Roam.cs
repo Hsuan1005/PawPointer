@@ -17,7 +17,7 @@ public partial class Brain
 
     public bool Placed => !double.IsNaN(lastMx);
     /// 正在轉身、被按著等，需要跟著螢幕更新
-    public bool Busy => pressed || Reeling || want || bend > 0 || free && (lift > 0 || !double.IsNaN(face) || !double.IsNaN(goalX) || roll > 0);
+    public bool Busy => pressed || Reeling || want || near || Acting || free && (lift > 0 || !double.IsNaN(face) || !double.IsNaN(goalX) || roll > 0);
 
     double Between(double a, double b) => a + (b - a) * dice.NextDouble();
     void Stay(double seconds) { goalX = double.NaN; dash = false; pace = 0; wait = seconds; }
@@ -43,6 +43,8 @@ public partial class Brain
         if (!free) { free = true; down = drag = hurry = false; idle = 0; aside = double.NaN; }
         double shake = double.IsNaN(lastMx) ? 0 : mx - lastMx; lastMx = mx; lastMy = my;
         idle += dt; after += dt; lastSize = size; Glow(dt); Tumble(dt); Slap(dt);
+        if (near || trick == Trick.Bite) ending = true; if (near) { near = false; trick = Trick.None; } // 自由走動時不咬鼠標
+        Perform(dt, pressed || Held || lift > 0 || slap >= 0 || roll > 0 || spell > 0, pressed || slap >= 0);
         Chase(dt, pressed || Held || lift > 0 || slap >= 0 || roll > 0 || spell > 0, pressed || slap >= 0);
 
         double px = X, py = Y, turned = 0;
@@ -50,12 +52,12 @@ public partial class Brain
         if (Held) { idle = 0; X = mx - grabX; Y = my - grabY; Clamp(ref X, ref Y, size, left, top, right, bottom); px = X; py = Y; roll = 0; if (lift > .3) Shake(shake, size); }
         if (spell > 0) turned = Reel(dt, size, 0, 1);
         if (Held || lift > 0) Lift(dt, mx, size);
-        else if (spell == 0 && curl == 0 && roll <= 0 && slap < 0 && !pressed && !want && bend <= 0)
+        else if (spell == 0 && curl == 0 && roll <= 0 && slap < 0 && !pressed && !want && !Acting)
         {
             if (double.IsNaN(goalX) && (wait -= dt) <= 0) Choose(size, left, top, right, bottom);
             if (!double.IsNaN(goalX)) { idle = 0; if (lie <= 0 && low <= 0) turned = Stroll(dt, size, left, top, right, bottom); } // 坐著或睡著時先站起來再走
         }
-        if (!Held && bend <= 0 && !double.IsNaN(face) && spell == 0 && lie <= 0)
+        if (!Held && !Acting && !double.IsNaN(face) && spell == 0 && lie <= 0)
         {
             turned += Turning(face, dt, 9 * Math.Min(1, fresh / .3));
             if (Math.Abs(Math.IEEERemainder(face - heading, 2 * Math.PI)) < .03) face = double.NaN;
@@ -72,7 +74,7 @@ public partial class Brain
     {
         if (Held && lift == 0)
         {
-            if (spell > 0 || curl > 0 || slap >= 0 || lie > 0 || bend > 0 || low is > 0 and < 1) return;
+            if (spell > 0 || curl > 0 || slap >= 0 || lie > 0 || Acting || low is > 0 and < 1) return;
             double left = Math.PI - phase % Math.PI; bool mid = left > .35 && left < Math.PI - .35; // 走到一半時，先慢下來把這一步踩完
             if (Act == Act.Walk && (run > 0 || mid)) { still = 0; phase += run > 0 ? dt * 16 : Math.Min(left, dt * 22); return; }
             fromSit = low == 1; phase = 0;
@@ -122,6 +124,7 @@ public partial class Brain
     // 休息夠了，決定接下來做什麼
     void Choose(double size, double left, double top, double right, double bottom)
     {
+        if (Tricks && dice.NextDouble() < .2) { Stay(Between(2, 5)); Play(Pick(false)); return; }
         double p = dice.NextDouble();
         if (p < (Chases ? .72 : .8))
         {
@@ -134,7 +137,7 @@ public partial class Brain
             }
             face = double.NaN; pace = 0; idle = 0;
         }
-        else if (Chases && p < .9) { Stay(Between(2, 6)); want = true; } // 追尾巴
+        else if (Chases && p < .9) { Stay(Between(2, 6)); Play(); } // 追尾巴
         else if (p < (Chases ? .95 : .88)) { Stay(Between(2, 5)); Wheel(dice.Next(2) == 0 ? 120 : -120); }
         else { Stay(Between(2, 6)); if (lie <= 0) face = Between(-1.5, 1.5); }
     }

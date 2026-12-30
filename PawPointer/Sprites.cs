@@ -7,9 +7,9 @@ public sealed unsafe class Sprites : IDisposable
 {
     public readonly Animal Animal;
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
-    const int Kinds = 27;
+    const int Kinds = 32;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy, SitDownShut, HeadShake } // 檔案裡的順序
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, RollIn, LiftStand, LiftSit, Carry, ChaseIn, Chase, RollOut, CarryDizzy, LiftSitDizzy, SitDownShut, HeadShake, Sneeze, DigIn, Dig, BiteIn, Bite } // 檔案裡的順序
     const double Wag = Brain.Wag;
     readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
@@ -72,6 +72,16 @@ public sealed unsafe class Sprites : IDisposable
                 return s.Bend >= 1 ? first[(int)Set.Chase] + (int)Math.Round(lap * m) % m : first[c] + (int)Math.Round(lap * dirs[c]) % dirs[c] * count[c] + Math.Min(count[c] - 1, step);
             }
         }
+        if (s.Act is Act.Sneeze or Act.Dig or Act.Bite)
+        {
+            if (!Tricks) s = s with { Act = Act.Stand };
+            else
+            {
+                var part = s.Act == Act.Sneeze ? Set.Sneeze : s.Act == Act.Dig ? s.Bend < 1 ? Set.DigIn : Set.Dig : s.Bend < 1 ? Set.BiteIn : Set.Bite; int k = (int)part, m = count[k]; double lap = s.Phase / (2 * Math.PI);
+                int at = part is Set.Dig or Set.Bite ? (int)Math.Floor((lap - Math.Floor(lap)) * m + 1e-6) % m : Math.Min(m - 1, (int)((s.Act == Act.Sneeze ? s.Amount : s.Bend) * m));
+                return first[k] + Math.Min(dirs[k] - 1, (int)Math.Round(Math.Abs(s.Turn) / Math.PI * 12)) * m + at; // 咬的圖沒有背對的方向，但每個方向一樣是 15 度
+            }
+        }
         bool slap = s.Act is Act.Swat or Act.Hold;
         var set = slap ? Set.SwatL + s.Paw : s.Act switch { Act.Walk => s.Run < .17 ? Set.Walk : s.Run < .5 ? Set.Jog1 : s.Run < .84 ? Set.Jog2 : Set.Run, Act.Stand => Set.Stand, Act.Roll => Set.Roll, Act.Dizzy => Set.Dizzy, Act.Sleep => Set.Sleep, Act.Carry => s.Woozy ? Set.CarryDizzy : Set.Carry, _ => Set.Sit };
         int act = (int)set, n = count[act];
@@ -94,6 +104,8 @@ public sealed unsafe class Sprites : IDisposable
         }
         return first[act] + (int)Math.Round(turn * (dirs[act] - 1)) * count[act] + i;
     }
+    /// 有沒有打噴嚏、刨地、咬鼠標的圖
+    public bool Tricks => count[(int)Set.Bite] > 0;
     /// 有沒有追尾巴的圖
     public bool Chases => count[(int)Set.Chase] > 0;
     static int Swing(double sin, int n) => (int)Math.Round((sin + 1) / 2 * (n - 1));

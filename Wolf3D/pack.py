@@ -43,7 +43,7 @@ else:
     sheet.save(f'dist/{NAME}_actions.png'); print('frames',len(shown))
     if len(shown)==len(fr):
         blobs=[]; table=[]
-        for a in ['Sit','Walk','Stand','SwatL','SwatR','SwatB','Roll','Dizzy','Sleep','Blink','StandBlink','SitDown','LieDown','Jog1','Jog2','Run','RollIn','LiftStand','LiftSit','Carry','ChaseIn','Chase','RollOut','CarryDizzy','LiftSitDizzy','SitDownShut','HeadShake']:
+        for a in ['Sit','Walk','Stand','SwatL','SwatR','SwatB','Roll','Dizzy','Sleep','Blink','StandBlink','SitDown','LieDown','Jog1','Jog2','Run','RollIn','LiftStand','LiftSit','Carry','ChaseIn','Chase','RollOut','CarryDizzy','LiftSitDizzy','SitDownShut','HeadShake','Sneeze','DigIn','Dig','BiteIn','Bite']:
             if a not in acts: table.append((len(blobs),0,1)); continue # 不是每種動物都會
             v=acts[a]; table.append((len(blobs),v['count'],v.get('dirs',1))); blobs+=[f[0] for f in fr[v['start']:v['start']+v['count']*v.get('dirs',1)]]
         head=struct.pack('<i',len(blobs))+b''.join(struct.pack('<iii',*t) for t in table); pos=len(head)+4*(len(blobs)+1); off=[]

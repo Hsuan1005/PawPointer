@@ -47,11 +47,11 @@ public partial class Brain
         switch (spell)
         {
             case Spell.Stagger: // 先把正在做的動作做完，同時在原地左右踉蹌，轉到坐下的方向
-                bool busy = curl > 0 || slap >= 0 || bend > 0 || lie > 0 || low > 0; if (busy) reel = 0;
+                bool busy = curl > 0 || slap >= 0 || Acting || lie > 0 || low > 0; if (busy) reel = 0;
                 if (Held) { if (!busy && lean <= 0) { daze = dizzy; spell = Spell.None; } break; } // 還沒坐下就被抱起來，抱著繼續暈
                 double slow = Math.Exp(-dt * 18);
                 vx *= slow; vy *= slow; X += vx * dt; Y += vy * dt;
-                if (bend <= 0 && lie <= 0) turned = Turning(FaceRight ? Math.PI / 4 : -Math.PI / 4, dt, 9 * Math.Min(1, reel / .2));
+                if (!Acting && lie <= 0) turned = Turning(FaceRight ? Math.PI / 4 : -Math.PI / 4, dt, 9 * Math.Min(1, reel / .2));
                 if (busy) break;
                 most = 7; if (reel < .55) { still = 0; phase += dt * 13 * Math.Cos(reel * 10); break; } // 腳來回踩，站不穩
                 double rest = Math.PI - (phase - Math.Floor(phase / Math.PI) * Math.PI); // 把這一步踩完

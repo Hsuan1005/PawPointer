@@ -1,6 +1,6 @@
 #!/bin/bash
 # 動作圖：生成姿勢 → 分批拍照 → 打包。bash sprites.sh <動物> <暫存資料夾>
-A="$1"; S="$2"; P=${PARTS:-9}; T=tmp/$A; [ -f "$A.mjs" ] || { echo "沒有 $A.mjs"; exit 1; }
+A="$1"; S="$2"; P=${PARTS:-10}; T=tmp/$A; [ -f "$A.mjs" ] || { echo "沒有 $A.mjs"; exit 1; }
 rm -rf $T/p[0-9]*; mkdir -p dist; PARTS=$P node sprites.mjs $A || exit 1
 E="/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
 one() {

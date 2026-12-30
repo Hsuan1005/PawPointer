@@ -18,7 +18,7 @@ if (!isMainThread) {
   await Promise.all(seq(W).map(w => new Promise((ok, no) => { const part = jobs.filter((_, i) => i % W === w); if (!part.length) return ok(); new Worker(new URL(import.meta.url), { workerData: { animal, part }, env: process.env }).on('message', ({ i, m }) => { made[i] = m; fs.writeFileSync(name(i), JSON.stringify(m)); }).on('error', no).on('exit', ok); })));
   const parts = A.parts(CELL), info = { mats: A.mats, look: A.look, bodyMat: A.bodyMat, parts: Object.entries(parts).map(([n, { mat, eye }]) => [n, mat, eye]) };
   // 分成幾份，各自拍照與打包
-  const parts_n = +process.env.PARTS || 9, size = Math.ceil(frames.length / parts_n);
+  const parts_n = +process.env.PARTS || 10, size = Math.ceil(frames.length / parts_n);
   fs.writeFileSync(TMP + '/acts.json', JSON.stringify(acts));
   for (const k of seq(parts_n)) {
     const bufs = [], index = {}; let off = 0;

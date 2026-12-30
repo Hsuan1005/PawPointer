@@ -14,7 +14,7 @@ public static class Program
         {
             case "--watch": Watch(int.Parse(args[1])); return;
             case "--settings": ShowSettings(); return;
-            case "--film": Film(args[1], Animal.Find(args.Length > 2 ? args[2] : null), args.Length > 3 ? args[3] : ""); return;
+            case "--film": if (args.Length > 3 && args[3] == "tricks") { Tricks(args[1], Animal.Find(args[2])); return; } Film(args[1], Animal.Find(args.Length > 2 ? args[2] : null), args.Length > 3 ? args[3] : ""); return;
             case "--sheet": Sheet(args[1], Animal.Find(args.Length > 2 ? args[2] : null)); return;
             case "--bench": Check.Bench(args[1], args.Length > 2); return;
             case "--check": RunCheck(args[1], args.Length > 2 ? args[2] : ""); return;
@@ -74,6 +74,26 @@ public static class Program
                 r.Draw(px, n, b.Pose, true, b.FaceRight);
                 var shot = new System.Drawing.Bitmap(w, h); using var g = System.Drawing.Graphics.FromImage(shot); g.Clear(System.Drawing.Color.FromArgb(0xB9, 0xCD, 0xC6));
                 using var pic = new System.Drawing.Bitmap(n, n, n * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)px); g.DrawImage(pic, (int)(b.X - ox) - n / 2, (int)(b.Y - oy) - n / 2, n, n); if (from == "踉") g.FillEllipse(System.Drawing.Brushes.White, (int)(mx - ox) - 5, (int)(my - oy) - 5, 10, 10); shots.Add(shot);
+            }
+        }
+        using var film = new System.Drawing.Bitmap(w * 10, h * ((shots.Count + 9) / 10)); using (var g = System.Drawing.Graphics.FromImage(film)) for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], i % 10 * w, i / 10 * h, w, h);
+        film.Save(file);
+    }
+
+    /// 閒著時的小動作：跟著鼠標時依序演噴嚏、刨地、咬鼠標、追尾巴追到頭暈，白點是鼠標；file 之後每列 10 格，每秒 25 格
+    static unsafe void Tricks(string file, Animal animal)
+    {
+        const int w = 260, h = 210, n = 130; var r = new Gfx.Renderer(animal); uint* px = (uint*)Marshal.AllocHGlobal(n * n * 4); var shots = new List<System.Drawing.Bitmap>();
+        foreach (var (t, frames) in new[] { (Brain.Trick.Sneeze, 70), (Brain.Trick.Dig, 110), (Brain.Trick.Bite, 160), (Brain.Trick.Chase, r.Art.Chases ? 270 : 0) })
+        {
+            var b = new Brain(4) { Tricks = true, Chases = r.Art.Chases, Giddy = 1 }; double mx = 900, my = 500; for (int i = 0; i < 60; i++) b.Step(1 / 60.0, mx, my, n, 0, 0, 1920, 1080);
+            mx += 200; my += 20; for (int i = 0; i < 120; i++) b.Step(1 / 60.0, mx, my, n, 0, 0, 1920, 1080); b.Play(t); double ox = b.X - w / 2, oy = b.Y - 125;
+            for (int f = 0; f < frames; f++)
+            {
+                for (int k = 0; k < 4; k++) b.Step(.01, mx, my, n, 0, 0, 1920, 1080);
+                r.Draw(px, n, b.Pose, true, b.FaceRight); var shot = new System.Drawing.Bitmap(w, h); using var g = System.Drawing.Graphics.FromImage(shot); g.Clear(System.Drawing.Color.FromArgb(0xB9, 0xCD, 0xC6)); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var pic = new System.Drawing.Bitmap(n, n, n * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)px); g.DrawImage(pic, (int)(b.X - ox) - n / 2, (int)(b.Y - oy) - n / 2, n, n);
+                float x = (float)(mx - ox), y = (float)(my - oy); g.FillEllipse(System.Drawing.Brushes.White, x - 8.5f, y - 8.5f, 17, 17); g.FillEllipse(System.Drawing.Brushes.DarkSlateGray, x - 5.5f, y - 5.5f, 11, 11); shots.Add(shot);
             }
         }
         using var film = new System.Drawing.Bitmap(w * 10, h * ((shots.Count + 9) / 10)); using (var g = System.Drawing.Graphics.FromImage(film)) for (int i = 0; i < shots.Count; i++) g.DrawImage(shots[i], i % 10 * w, i / 10 * h, w, h);

@@ -118,7 +118,7 @@ public static unsafe class Resident
         GetDpiForMonitor(mon, 0, out uint dpi, out _);
         int s = (int)(cfg.Size * dpi / 96);
         brain.Mark = (cfg.Marker == Marker.Original ? 16 : 8.5) * dpi / 96; // 原本的箭頭往右下延伸，要留多一點
-        brain.Chases = art.Art.Chases;
+        brain.Chases = art.Art.Chases; brain.Tricks = art.Art.Tricks; brain.Giddy = .35;
         if (free) brain.Roam(dt, ci.Pos.X, ci.Pos.Y, s, mi.Work.L, mi.Work.T, mi.Work.R, mi.Work.B);
         else brain.Step(dt, ci.Pos.X, ci.Pos.Y, s, mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B);
         var act = brain.Act;
@@ -127,7 +127,7 @@ public static unsafe class Resident
         int x = (int)Math.Round(brain.X - s / 2.0), y = (int)Math.Round(brain.Y - s / 2.0);
         // 換到下一格圖就立刻重畫；其他只有特效、睡覺的呼吸需要定時畫，站著坐著完全不必
         var pose = brain.Pose; int frame = art.Art.Frame(PetArt.Mirror(pose, brain.FaceRight));
-        double gap = brain.Reeling || act is Act.Swat or Act.Dizzy or Act.Carry ? .015 : act == Act.Sleep ? .12 : 9;
+        double gap = brain.Reeling || act is Act.Swat or Act.Dizzy or Act.Carry or Act.Sneeze or Act.Dig ? .015 : act == Act.Sleep ? .12 : 9;
         if (s != n || frame != drawnFrame || act != drawnAct || brain.FaceRight != drawnRight || now - lastDraw >= gap)
         {
             if (s != n) Resize(s);
