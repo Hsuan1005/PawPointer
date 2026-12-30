@@ -114,7 +114,7 @@ static class Check
             mouse_event(0x800, 0, 0, 0, IntPtr.Zero); // 滾動量為 0 的滾輪事件，對其他程式沒有作用
             for (int i = 0; i < 12; i++) { Resident.Loop(.03); rolled |= Resident.CurrentAct == Act.Roll; }
         }
-        Is("收得到真實滑鼠事件", rolled, Resident.CurrentAct);
+        if (!rolled && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") log.WriteLine("INFO 略過「收得到真實滑鼠事件」：GitHub 的電腦沒有滑鼠"); else Is("收得到真實滑鼠事件", rolled, Resident.CurrentAct);
         var me = Process.GetCurrentProcess(); var c0 = me.TotalProcessorTime; var sw = Stopwatch.StartNew();
         Resident.Loop(6); me.Refresh();
         bool wpf = Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), x => x.GetName().Name is "PresentationCore" or "PresentationFramework" or "WindowsBase" or "System.Drawing");

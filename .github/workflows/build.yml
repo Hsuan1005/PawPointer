@@ -20,7 +20,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: 建置
         run: |
           $build = [DateTime]::UtcNow.ToString('yyyyMMddHHmm'); "BUILD=$build" >> $env:GITHUB_ENV
@@ -28,6 +28,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
       - name: 檢查
         run: .github/check.ps1
+      - name: 對照 1.5.0
+        run: |
+          gh release download v1.5.0 -p PawPointer.exe -D $env:RUNNER_TEMP/old
+          $p = Start-Process "$env:RUNNER_TEMP/old/PawPointer.exe" "--check $env:RUNNER_TEMP\old.png main" -PassThru; $null = $p.Handle; $p.WaitForExit(300000) | Out-Null
+          Get-Content "$env:RUNNER_TEMP/old.png.txt" -Encoding utf8 | Where-Object { $_ -match 'FAIL|滑鼠|INFO' } | ForEach-Object { Write-Host "::notice::1.5.0 $_" }
       - name: 發布
         run: .github/publish.ps1
       - name: 用舊版實際更新一次
