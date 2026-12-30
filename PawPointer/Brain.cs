@@ -126,9 +126,12 @@ public partial class Brain
         phase += Math.Min(step / size * (9 - 6 * run) + turned * 1.6, dt * (24 - 5 * run)) * (back && run == 0 ? -1 : 1); // 跑步的步幅大，同樣距離踏的步數少
         if (speed > size * .3 || turned > dt * 1.5) still = 0; else still += dt;
 
+        bool rest = Act == Act.Sit && low == 1;
         Act = lift > 0 ? Act.Carry : bend > 0 ? Act.Chase : play > 0 ? trick switch { Trick.Sneeze => Act.Sneeze, Trick.Dig => Act.Dig, _ => Act.Bite } : spell == Spell.Spin ? Act.Dizzy : spell is Spell.Sink or Spell.Recover ? Act.Sit : spell == Spell.Rise ? Act.Stand : drag && spell == 0 ? Act.Hold : slap >= 0 ? Act.Swat : curl > 0 ? Act.Roll : roll > 0 || want || near ? Act.Stand // 坐著或睡著時先起身再翻滾
             : still < .1 ? Act.Walk : spell > 0 ? Act.Stand : idle > NapAfter && (Act == Act.Sleep || Act == Act.Sit && low == 1 && Math.Abs(Math.Sin(sway * Wag)) < .15) ? Act.Sleep : idle > SitAfter && (Act == Act.Sit || Math.Abs(Math.Sin(sway * Wag)) < .15) ? Act.Sit : Act.Stand; // 尾巴擺回中間才坐下，動作才接得上
-        if (Act == Act.Sit) low = spell == Spell.Sink ? Math.Max(1e-6, Math.Min(1, reel / Fall * (.35 + .65 * reel / Fall))) : Math.Min(1, low + dt / .35); /* 跌坐：越來越快 */ else if (Act is Act.Sleep or Act.Dizzy) low = 1; /* 頭暈的圖也是坐著 */ else if (Act is Act.Stand or Act.Walk) low = lie > 0 ? 1 : Math.Max(0, low - dt / (roll > 0 ? .1 : spell == Spell.Rise ? .32 : .16)); else low = 0;
+        if (rest && spell == 0 && (Act is Act.Stand or Act.Walk) && Math.Sin(sway * Wag) is var tail && Math.Abs(tail) > .08) { Act = Act.Sit; sway = Math.Asin(tail - Math.Sign(tail) * Math.Min(Math.Abs(tail), dt / .1)) / Wag - dt; } // 起身前先把尾巴收回中間，動作才接得上
+        if (Act == Act.Sit) low = spell == Spell.Sink ? Math.Max(1e-6, Math.Min(1, reel / Fall * (.35 + .65 * reel / Fall))) : Math.Min(1, low + dt / .35); /* 跌坐：越來越快 */ else if (Act is Act.Sleep or Act.Dizzy) low = 1; /* 頭暈的圖也是坐著 */ else if (Act is Act.Stand or Act.Walk) low = lie > 0 ? 1 : Math.Max(0, low - dt / (roll > 0 ? .16 : spell == Spell.Rise ? .32 : .28)); else low = 0;
+        if (low > 0 && spell == 0 && lift == 0) phase = 0; // 站起來後從併腿開始踏步
         if (Act == Act.Sleep) { lie = Math.Min(1, lie + dt / 1.1); nap = lie < 1 ? 0 : nap + dt; }
         else { nap = 0; lie = Act is Act.Stand or Act.Walk ? Math.Max(0, lie - dt / (roll > 0 ? .18 : .35)) : 0; }
         if (Act is not (Act.Stand or Act.Sit) || spell > 0) sway = 0; else if (low is 0 or 1) sway += dt; else sway = 0; // 每次站定都從尾巴在中間開始
@@ -175,6 +178,8 @@ public partial class Brain
     {
         double turn = to - heading;
         turn = Math.Atan2(Math.Sin(turn), Math.Cos(turn)) * (1 - Math.Exp(-dt * rate));
+        double most = slap >= 0 || drag || spell > 0 ? 99 : low > 0 ? 3 + 4 * (1 - low) : after < 1 ? 7 + 60 * after : 99; // 起身時慢慢轉，站好才轉得快
+        turn = Math.Max(-most * dt, Math.Min(most * dt, turn));
         heading = Math.Atan2(Math.Sin(heading + turn), Math.Cos(heading + turn));
         if (Math.Abs(Math.Sin(heading)) > .12) FaceRight = heading > 0;
         return Math.Abs(turn);

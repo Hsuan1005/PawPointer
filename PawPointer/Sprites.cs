@@ -93,7 +93,7 @@ public sealed unsafe class Sprites : IDisposable
         if (s.Act == Act.Carry && s.Lift < 1) i = Math.Min(count[act] - 1, (int)(s.Lift * count[act]));
         if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)(s.Angle < 0 ? Set.RollOut : Set.RollIn); i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
         else if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
-        else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)(s.Shut ? Set.SitDownShut : Set.SitDown); i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
+        else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)(s.Shut ? Set.SitDownShut : Set.SitDown); double low = s.Shut ? s.Low : s.Low + (s.Low * s.Low * (3 - 2 * s.Low) - s.Low) * .5; /* 緩起緩停 */ i = Math.Min(count[act] - 1, (int)(low * count[act])); }
         else if (s.Shut && s.Act == Act.Sit && s.Toss != 0) { act = (int)Set.HeadShake; i = Swing(s.Toss, count[act]); }
         else if (s.Shut && (s.Act is Act.Sit or Act.Stand)) { act = (int)(s.Act == Act.Sit ? Set.Blink : Set.StandBlink); i = count[act] / 2; }
         else if (s.Act is Act.Sit or Act.Stand)

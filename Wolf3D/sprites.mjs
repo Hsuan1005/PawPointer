@@ -12,7 +12,7 @@ if (!isMainThread) {
   for (const i of workerData.part) parentPort.postMessage({ i, m: A.body(bodies[i], CELL, BOX) });
 } else {
   const t0 = Date.now(), only = process.env.ONLY?.split(','), use = new Set(frames.filter((_, i) => !only || only.some(n => i >= acts[n].start && i < acts[n].start + acts[n].count * (acts[n].dirs || 1))).map(f => f.body));
-  const src = Buffer.concat(['lib', animal].map(n => fs.readFileSync(n + '.mjs'))), name = i => TMP + '/cache/' + createHash('md5').update(src).update(JSON.stringify([bodies[i], CELL])).digest('hex'), W = 10, made = {};
+  const src = Buffer.concat(['lib', ...(fs.readFileSync(animal + '.mjs', 'utf8').includes('./pup.mjs') ? ['pup'] : []), animal].map(n => fs.readFileSync(n + '.mjs'))), name = i => TMP + '/cache/' + createHash('md5').update(src).update(JSON.stringify([bodies[i], CELL])).digest('hex'), W = 10, made = {};
   fs.mkdirSync(TMP + '/cache', { recursive: true });
   const jobs = [...use].filter(i => !fs.existsSync(name(i)) || !(made[i] = JSON.parse(fs.readFileSync(name(i)))));
   await Promise.all(seq(W).map(w => new Promise((ok, no) => { const part = jobs.filter((_, i) => i % W === w); if (!part.length) return ok(); new Worker(new URL(import.meta.url), { workerData: { animal, part }, env: process.env }).on('message', ({ i, m }) => { made[i] = m; fs.writeFileSync(name(i), JSON.stringify(m)); }).on('error', no).on('exit', ok); })));

@@ -7,6 +7,8 @@ public record Animal(string Id, string Name)
     [
         new("wolf", "小狼"),
         new("dog", "黑狗"),
+        new("shiba", "柴犬"),
+        new("gray", "灰狼"),
     ];
     /// 找不到時(例如設定檔寫了已移除的動物)用第一種
     public static Animal Find(string? id) => Array.Find(All, a => a.Id == id) ?? All[0];

@@ -160,13 +160,13 @@ const lin = h => [1, 3, 5].map(i => { const v = parseInt(h.substr(i, 2), 16) / 2
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], norm3 = a => { const l = len(...a); return a.map(v => v / l); };
 const join = (...m) => { const o = { P: [], N: [], C: [], I: [] }; for (const q of m) { const b = o.P.length / 3; for (const k of 'PNC') for (const v of q[k]) o[k].push(v); for (const i of q.I) o.I.push(i + b); } return o; };
 // 眼睛是朝外側轉(phi)的圓弧鏡片：x, y 為位置，Z 為深度，skull 為臉的形體，ink 為閉眼線條的色名
-const eyeKit = ({ x: EX, y: EY, z: Z, phi, skull, edge = 0.01, dome = 0.03, rate = 0.9, ink = 'line' }) => {
+const eyeKit = ({ x: EX, y: EY, z: Z, phi, skull, edge = 0.01, dome = 0.03, rate = 0.9, span2 = 0.0325, ink = 'line' }) => {
 const HC = Math.cos(phi), HS = Math.sin(phi);
 const eyePos = (s, u, v, h) => [s * EX + HC * u + s * HS * h, EY + v, Z - s * HS * u + HC * h];
 const skin = (s, u, v) => { let h = 0.3; for (let i = 0; i < 60; i++) { const d = skull(abs(eyePos(s, u, v, h))); if (d < 1e-4) break; h -= d * rate; } return h; };
 function decal(s, cx, cy, rx, ry, lift, color, bulge = 0) {
   const R = 18, S = 64, g = [], parts = [], nn = new Map();
-  const f = (a, b) => { const q = Math.min(1, a * a + b * b), u = cx + a * rx, v = cy + b * ry, k = skin(s, u, v); return eyePos(s, u, v, q > 0.999 ? k - edge : k + dome * Math.sqrt(Math.max(0, 1 - (u * u + v * v) / 0.0325)) + lift + bulge * Math.sqrt(1 - q)); };
+  const f = (a, b) => { const q = Math.min(1, a * a + b * b), u = cx + a * rx, v = cy + b * ry, k = skin(s, u, v); return eyePos(s, u, v, q > 0.999 ? k - edge : k + dome * Math.sqrt(Math.max(0, 1 - (u * u + v * v) / span2)) + lift + bulge * Math.sqrt(1 - q)); };
   for (let i = 0; i <= R; i++) { g.push([]); for (let j = 0; j < S; j++) {
     const q = i / R, a = j / S * 2 * Math.PI, u = q * Math.cos(a), v = q * Math.sin(a), p = f(u, v), e = 0.02, k = Math.min(1, 0.95 / Math.max(q, 0.95)), U = u * k, W = v * k;
     const dx = f(U + e, W), dX = f(U - e, W), dy = f(U, W + e), dY = f(U, W - e); nn.set(p, norm3(cross(dx.map((m, t) => m - dX[t]), dy.map((m, t) => m - dY[t])))); g[i].push(p);

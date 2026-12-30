@@ -8,7 +8,7 @@ const mix2 = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : Array.isArra
 /* 身材表(都可省略，省略 = 標準身材)
    width 左右腳距、height 腿長、length 前後腳距：相對標準身材的倍率
    front / hind 前後腿粗細(半徑)、thigh 大腿的倍率 [寬, 高, 長]、tail 尾巴長度倍率
-   head [上下, 前後] 頭的位移、hang 尾巴垂下的程度(0 翹高、1 完全垂下)、chase 會不會追尾巴 */
+   head [上下, 前後] 頭的位移、hang 尾巴垂下的程度(0 翹高、1 完全垂下)、coil 為 true 時尾巴往背上捲、chase 會不會追尾巴 */
 const fit = (P, { width = 1, height = 1, length = 1, front, hind, thigh = [1, 1, 1], tail = 1, head = [0, 0] }) => {
   const CZ = -0.3125, FOOT = 0.14, y1 = y => height === 1 ? y : y > FOOT ? FOOT + (y - FOOT) * height : y, z1 = z => length === 1 ? z : CZ + (z - CZ) * length;
   const at = p => [p[0] * width, y1(p[1]), z1(p[2])], t0 = P.tail[0], root = at(t0);
@@ -20,8 +20,9 @@ const fit = (P, { width = 1, height = 1, length = 1, front, hind, thigh = [1, 1,
 
 export default function actions(shape = {}) {
   // 垂尾的動物：w 為左右搖擺(-1..1)，k 為往後飄的程度，dy 為身體起伏；依身材表的 hang 和翹尾的動作混合
-  const hang = (w, k = 0, dy = 0) => [[0, 0.95 + dy, -0.88], [0, 0.90 + 0.05 * k + dy, -1.12 - 0.1 * k], [0.22 * w, 0.50 + 0.6 * k + dy, -1.20 - 0.4 * k], [0.46 * w, 0.40 + 0.9 * k + dy, -1.46 - 0.4 * k]];
-  const droop = (up, down) => shape.hang ? mix2(up, down, shape.hang) : up;
+  const coil = (w, k, dy) => [[0, 0.98 + dy, -0.88], [0.02 * w, 1.04 + dy, -1.18 - 0.05 * k], [0.12 * w, 1.54 - 0.10 * k + dy, -1.34 - 0.10 * k], [0.26 * w, 1.60 - 0.12 * k + dy, -0.86 - 0.22 * k]]; // 捲尾
+  const hang = (w, k = 0, dy = 0) => shape.coil ? coil(w, k, dy) : [[0, 0.95 + dy, -0.88], [0, 0.90 + 0.05 * k + dy, -1.12 - 0.1 * k], [0.22 * w, 0.50 + 0.6 * k + dy, -1.20 - 0.4 * k], [0.46 * w, 0.40 + 0.9 * k + dy, -1.46 - 0.4 * k]];
+  const droop = (up, down) => shape.coil ? down : shape.hang ? mix2(up, down, shape.hang) : up;
   const H = (at, yaw = 0.4, pitch = 0, roll = 0) => ({ at, yaw, pitch, roll });
   const both = f => [f(1), f(-1)];
 
@@ -122,8 +123,8 @@ export default function actions(shape = {}) {
   const body = P => { const F = fit(P, shape); if (F.bend) { const { p, a } = bendAt(F.head.at, F.bend); F.head = { ...F.head, at: p, yaw: F.head.yaw + a }; } return bodies.push(F) - 1; }, act = (name, list) => { acts[name] = { start: frames.length, count: list.length }; frames.push(...list); };
   // 方向：0 = 朝向觀眾，DIRS-1 = 背對觀眾，中間是面向左；右邊由程式左右翻轉
   const DIRS = 13, SIDE = 0.86, base = i => ({ body: i, head: bodies[i].head, eye: 'open', k: 50, x: 100, y: 153, yaw: SIDE, mid: 0.3 });
-  const around = (name, list, dirs = DIRS) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
-    act(name, seq(dirs).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => { const free = (1 - (f.curl || 0)) * (1 - (f.aim || 0)); return { ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * free, pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * free } }; }); })); // aim：頭對準正前方的東西，不轉向觀眾
+  const around = (name, list, dirs = DIRS, step = PI / (DIRS - 1)) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
+    act(name, seq(dirs).flatMap(d => { const yaw = d * step; return list.map(f => { const free = (1 - (f.curl || 0)) * (1 - (f.aim || 0)); return { ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * free, pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * free } }; }); })); // aim：頭對準正前方的東西，不轉向觀眾
     acts[name].count = list.length; acts[name].dirs = dirs;
   };
   const WAG = 25, MID = 12, near = [MID - 1, MID, MID + 1]; // 尾巴從一邊擺到另一邊的張數；眨眼在尾巴經過中間時，尾巴照樣在動
@@ -131,7 +132,7 @@ export default function actions(shape = {}) {
   around('Sit', sits.map(base)); around('Blink', near.map(i => ({ ...base(sits[i]), eye: 'closed' })));
   const stands = seq(WAG).map(i => body(stand(swing(i, WAG))));
   around('Stand', stands.map(base)); around('StandBlink', near.map(i => ({ ...base(stands[i]), eye: 'closed' })));
-  around('SitDown', seq(5).map(i => base(body(between(stand(0), sit(0), (i + 1) / 6)))));
+  around('SitDown', seq(16).map(i => base(body(between(stand(0), sit(0), (i + 1) / 17)))), 25, PI / 24); // 起身時常常同時轉身，方向加密一倍才不會一頓一頓
   around('Walk', seq(16).map(i => base(body(walk(i / 16 * 2 * PI)))));
   around('Jog1', seq(12).map(i => base(body(gait(i / 12 * 2 * PI, 0.33)))));
   around('Jog2', seq(12).map(i => base(body(gait(i / 12 * 2 * PI, 0.67)))));

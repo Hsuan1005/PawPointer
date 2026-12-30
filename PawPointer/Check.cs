@@ -20,7 +20,7 @@ static class Check
     /// part：空白 = 全部；main = 和動物無關的；動物代號 = 只檢查那隻的圖。分開才能同時跑
     public static int Run(string png, string part = "")
     {
-        foreach (var a in Animal.All) if (part == "" || part == a.Id) { Faints(a); Sprite(a); Smooth(a); Tail(a); Tricks(a); }
+        foreach (var a in Animal.All) if (part == "" || part == a.Id) { Faints(a); Rise(a); Sprite(a); Smooth(a); Tail(a); Tricks(a); }
         if (part is not ("" or "main")) { File.WriteAllText(png + ".txt", log.ToString()); return failed; }
         const double dt = 1 / 60.0;
         Brain b = null!; double mx = 500, my = 500;
@@ -53,7 +53,7 @@ static class Check
                 }
                 Is($"{name}{(dir < 0 ? "往下" : "往上")}滾：頭尾都連得上", full && most < .13 && turn <= 15 && cuts == 0 && Math.Abs(Math.IEEERemainder(round, 360)) < .01 && b.Act == Act.Stand, $"縮放{most:0.00} 轉{turn:0}° 共{round:0}° 斷{cuts}");
             }
-        New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = frames.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count == 5 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
+        New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = frames.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count >= 15 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
         New(); b.Down(mx, my, 0); Go(.3, _ => mx += 4); Is("拖曳時掌壓著點跟著走", b.Act == Act.Hold, b.Act); b.Up(0); Go(1); Is("放開恢復", b.Act == Act.Stand, b.Act);
         New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃後踉蹌幾步才坐下", b.Act is Act.Walk or Act.Stand && b.Reeling, b.Act); Go(1.3); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
         New(); var nap = new List<int>(); Act before = b.Act; int jump = 0;
@@ -421,6 +421,31 @@ static class Check
         const int n = 90; var r = new Gfx.Renderer(animal); var now = new uint[n * n]; var old = new uint[n * n]; double usual = 0;
         var b = new Brain(1); for (int i = 0; i < 1800; i++) { double t = i / 60.0; b.Step(1 / 60.0, 900 + 260 * Math.Cos(t * 1.1), 500 + 170 * Math.Sin(t * 1.7), n, 0, 0, 1920, 1080); fixed (uint* q = now) r.Draw(q, n, b.Pose, false, b.FaceRight, false); int diff = 0, solid = 1; for (int k = 0; k < now.Length; k++) { int a = (int)(now[k] >> 24); if (a > 128) solid++; if (Math.Abs(a - (int)(old[k] >> 24)) > 128) diff++; } if (i > 60) usual = Math.Max(usual, 100.0 * diff / solid); (now, old) = (old, now); }
         return usual;
+    }
+
+    // 坐著時移動鼠標：不管尾巴擺到哪裡、要往哪邊走，站起來到起步的每一格都要接得順，也不能拖太久
+    static unsafe void Rise(Animal animal)
+    {
+        const int n = 90; var r = new Gfx.Renderer(animal); var frames = new Sprites(animal); var now = new uint[n * n]; var old = new uint[n * n]; double worst = 0, rise = 0, slow = 0, few = 99, tail = 0; string at = "";
+        for (int seed = 0; seed < 48; seed++)
+        {
+            var b = new Brain(seed + 1); int hz = seed % 2 == 0 ? 60 : 144; double mx = 900, my = 500, took = 0; Pose was = default; var seen = new HashSet<int>(); bool up = false;
+            for (int i = 0; i < hz * (6 + seed * .13); i++) b.Step(1.0 / hz, mx, my, n, 0, 0, 1920, 1080);
+            if (b.Act != Act.Sit) { at += $" {seed}沒坐下"; worst = 99; continue; }
+            double a = seed * 2.4; mx += 160 * Math.Cos(a); my += 160 * Math.Sin(a);
+            for (int i = 0; i < hz; i++)
+            {
+                var p = b.Pose; fixed (uint* q = now) r.Draw(q, n, p with { Stars = 0, Hit = 0 }, false, b.FaceRight, false);
+                int diff = 0, solid = 1; for (int k = 0; k < now.Length; k++) { int c = (int)(now[k] >> 24); if (c > 128) solid++; if (Math.Abs(c - (int)(old[k] >> 24)) > 128) diff++; }
+                double d = 100.0 * diff / solid; if (i > 0 && !up && d > worst) { worst = d; at = $"{seed}:{was.Act}{was.Low:0.00}>{p.Act}{p.Low:0.00}"; }
+                if (i > 0 && was.Low >= 0 && p.Low >= 0) rise = Math.Max(rise, d);
+                if (i > 0 && !up && was.Low < 0 && p.Low >= 0) tail = Math.Max(tail, d);
+                if (p.Low >= 0) seen.Add(frames.Frame(p with { Turn = 0 })); if (!up && b.Act == Act.Walk && p.Low < 0) { up = true; took = i / (double)hz; }
+                was = p; (now, old) = (old, now); b.Step(1.0 / hz, mx, my, n, 0, 0, 1920, 1080);
+            }
+            slow = Math.Max(slow, up ? took : 9); if (hz == 144) few = Math.Min(few, seen.Count);
+        }
+        Is($"{animal.Name}從坐著站起來到起步都接得順", rise < 22 && worst <= Math.Max(20, Usual(animal) + 1) && few >= 15 && slow <= .45, $"起身途中相鄰兩格最多差{rise:0}%，連起步{worst:0}%({at})，剛起身那格差{tail:0}%，過程{few}格，最慢{slow:0.00}秒起步");
     }
 
     // 抱起來、放下的每一格都真的畫出來，和前一格比輪廓差多少：不管原本在做什麼，都不能突然跳一下
