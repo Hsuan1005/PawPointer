@@ -25,6 +25,22 @@ public static class Store
     /// 下載完核對過才會改成正式檔名，所以檔案在就是好的
     public static bool Has(Animal a) => File.Exists(PathOf(a));
 
+    /// 已經接來的動物(代號)。圖是舊版的也算，更新時才會一起換新
+    public static List<string> Here()
+    {
+        var all = new List<string>();
+        try { if (Directory.Exists(Dir)) foreach (var a in Animal.All) foreach (var f in Directory.GetFiles(Dir, a.Id + "-*.sprites")) if (Path.GetFileName(f).Length == Name(a.Id, Known[a.Id]).Length) { all.Add(a.Id); break; } }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return all;
+    }
+
+    /// 送回家：清掉牠的圖，之後可以再接來
+    public static void Home(Animal a)
+    {
+        try { if (Directory.Exists(Dir)) foreach (var f in Directory.GetFiles(Dir, a.Id + "-*.sprites*")) Delete(f); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     /// 下載到一半的檔名帶有總長度，設定視窗才知道進度。0..1，沒在下載時為 0
     public static double Progress(Animal a)
     {

@@ -203,7 +203,7 @@ public static unsafe class Resident
             case MsgReload: Reload(); return 0;
             case MsgToggle: Switch(!on); return 0;
             case MsgQuit: Quit(); return 0;
-            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0) | (cfg.Free ? 8 : 0) | (Fetching ? 16 : 0);
+            case MsgState: return 4 | (on ? 1 : 0) | (hotkey ? 2 : 0) | (cfg.Free ? 8 : 0) | (Fetching ? 16 : 0) | (Array.IndexOf(Animal.All, CurrentAnimal) + 1) << 8;
             case MsgTray:
                 if (l == 0x203) OpenSettings(); else if (l == 0x205) Menu();
                 return 0;

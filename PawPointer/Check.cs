@@ -318,13 +318,15 @@ static class Check
             File.Copy(At("pic"), At("download/animals/" + Store.Name("wolf", pic)));
             void Manifest(long build, string hash) => File.WriteAllText(At("download/test/manifest.txt"), $"build {build}\nexe {hash}\nwolf {pic}\n");
             bool Throws(Action a) { try { a(); return false; } catch (Exception e) when (Download.Failed(e)) { return true; } }
-            Manifest(5, ok); Is("沒有更新的版本時不動作", !Update.Prepare(5, true, "wolf", fresh) && !Update.Prepare(9, true, "wolf", fresh) && !File.Exists(fresh));
-            Is("新版和目前動物的新圖一起下載", Update.Prepare(4, true, "wolf", fresh) && File.ReadAllText(fresh) == "新版" && Download.HashOf(file) == pic && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 1);
+            Manifest(5, ok); Is("沒有更新的版本時不動作", !Update.Prepare(5, true, ["wolf"], fresh) && !Update.Prepare(9, true, ["wolf"], fresh) && !File.Exists(fresh));
+            Is("新版和目前動物的新圖一起下載", Update.Prepare(4, true, ["wolf"], fresh) && File.ReadAllText(fresh) == "新版" && Download.HashOf(file) == pic && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 1);
+            File.WriteAllText(At("pic2"), new string('狗', 999)); string pic2 = Download.HashOf(At("pic2")), file2 = Store.PathOf("dog", pic2), was = Store.PathOf(Animal.All[1]); File.Copy(At("pic2"), At("download/animals/" + Store.Name("dog", pic2))); File.WriteAllText(was, "舊圖");
+            File.AppendAllText(At("download/test/manifest.txt"), $"dog {pic2}\nshiba {pic2}\n"); Is("已接來的動物都一起更新，沒接來的不下載", Store.Here().SequenceEqual(["wolf", "dog"]) && Update.Prepare(4, true, Store.Here(), fresh) && Download.HashOf(file2) == pic2 && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 3); File.Delete(was); File.Delete(file2);
             Update.Swap(exe, fresh); string old = Path.Combine(app, "PawPointer.old.exe"); Is("換上新版，舊版改名留著", File.ReadAllText(exe) == "新版" && File.ReadAllText(old) == "舊版" && !File.Exists(fresh));
             Is("換不成時改回原本的程式", Throws(() => Update.Swap(exe, fresh)) && File.ReadAllText(exe) == "新版");
-            Manifest(6, pic); Is("內容和說明檔不符的程式不會換上", Throws(() => Update.Prepare(5, true, "wolf", fresh)) && !File.Exists(fresh));
-            File.WriteAllText(At("download/test/manifest.txt"), "<html>登入</html>"); Is("連到登入頁之類的假網頁時不更新", Throws(() => Update.Prepare(5, true, "wolf", fresh)));
-            File.Delete(At("download/test/manifest.txt")); Is("連不上時算失敗，之後再試", Throws(() => Update.Prepare(5, true, "wolf", fresh)));
+            Manifest(6, pic); Is("內容和說明檔不符的程式不會換上", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)) && !File.Exists(fresh));
+            File.WriteAllText(At("download/test/manifest.txt"), "<html>登入</html>"); Is("連到登入頁之類的假網頁時不更新", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
+            File.Delete(At("download/test/manifest.txt")); Is("連不上時算失敗，之後再試", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
             string mine = Path.Combine(app, "animals", "我的檔案.sprites"), part = Store.PathOf(Animal.All[0]) + ".100.part"; File.WriteAllText(mine, ""); File.WriteAllText(part, new string('x', 25)); double half = Store.Progress(Animal.All[0]); Store.Tidy();
             Is("用不到的舊圖和舊程式會清掉，不碰別的檔案", !File.Exists(file) && !File.Exists(Path.Combine(app, "PawPointer.old.exe")) && File.Exists(mine) && File.Exists(part) && File.Exists(exe)); Is("看得到下載進度", half == .25, half);
         }
@@ -656,7 +658,7 @@ static class Check
     static void Animals()
     {
         var names = typeof(Check).Assembly.GetManifestResourceNames(); var list = Animal.All.Select(a => a.Id).OrderBy(f => f);
-        Is("動物清單、動作圖、小圖一一對應", Store.Known.Keys.OrderBy(f => f).SequenceEqual(list) && names.Where(f => f.EndsWith(".png")).OrderBy(f => f).SequenceEqual(list.Select(f => f + ".png")), string.Join(" ", Store.Known.Keys));
+        Is("動物清單、動作圖、小圖、檔案大小一一對應", Animal.All.All(a => a.MB == Math.Round(new FileInfo(Store.PathOf(a)).Length / 1e6)) && Store.Known.Keys.OrderBy(f => f).SequenceEqual(list) && names.Where(f => f.EndsWith(".png")).OrderBy(f => f).SequenceEqual(list.Select(f => f + ".png")), string.Join(" ", Store.Known.Keys));
         Is("各種動物的影格排法相同", Animal.All.All(a => { using var s = new Sprites(a); return Enumerable.Range(0, 800).All(i => { var p = new Pose((Act)(i % 9), i * .3, i, i % 9 / 9.0, i * 7, i % 31 / 10.0, i % 3); return s.Frame(p) == frames.Frame(p); }); }));
         var keep = Settings.Load(); var me = Process.GetCurrentProcess(); bool ok = true;
         void Pick(Animal a) { new Settings { Animal = a, Size = keep.Size, Marker = keep.Marker, Outline = keep.Outline }.Save(); Resident.Reload(); ok &= Resident.CurrentAnimal == a && Settings.Load().Animal == a; }
@@ -702,14 +704,34 @@ static class Check
         var modes = w.Modes.Children.OfType<System.Windows.Controls.RadioButton>().ToArray(); modes[1].IsChecked = true; Wait(.1); bool mode = Settings.Load().Free && w.FreeHint.IsVisible && !w.MarkerRow.IsVisible; modes[0].IsChecked = true; Wait(.1); mode &= !Settings.Load().Free && w.MarkerRow.IsVisible; Is("玩法可以切換", mode); if (Environment.GetEnvironmentVariable("SHOW_FREE") == "1") modes[1].IsChecked = true;
         Is("每張動物卡片都選得到", picked, cards.Length); cards[Animal.All.Length - 1].IsChecked = true; keep.Save(); Wait(.3);
         // 右欄在每種狀態都要一眼看完，不必捲動；各存一張截圖
-        string tall = ""; string version = w.UpdateHint.Text;
-        void See(string name, string file, Action set) { set(); Wait(.1); if (w.Side.ScrollableHeight > 0) tall += $" {name}多出{w.Side.ScrollableHeight:0}"; Shot(w, file); }
-        See("平常", png, () => { });
-        See("自由走動", png.Replace(".png", ".free.png"), () => { w.FreeHint.Visibility = Visibility.Visible; w.MarkerRow.Visibility = Visibility.Collapsed; });
-        w.FreeHint.Visibility = Visibility.Collapsed; w.MarkerRow.Visibility = Visibility.Visible;
-        See("下載中", png.Replace(".png", ".fetch.png"), () => { w.Fetching.Visibility = w.FetchBar.Visibility = Visibility.Visible; w.Retry.Visibility = Visibility.Collapsed; w.FetchBar.Value = .4; w.FetchText.Text = "正在下載小魯… 40%"; });
-        See("下載不了", png.Replace(".png", ".fail.png"), () => { w.FreeHint.Visibility = Visibility.Visible; w.MarkerRow.Visibility = w.FetchBar.Visibility = Visibility.Collapsed; w.Retry.Visibility = Visibility.Visible; w.FetchText.Text = "小魯下載不了。請檢查網路，並確認資料夾可以寫入。"; w.UpdateHint.Text = "更新不了，請檢查網路。\n" + version; });
-        Is("設定視窗不用捲動就看得到全部選項", tall == "", tall);
+        string tall = "";
+        void See(MainWindow v, string name, string file) { Wait(.1); if (v.Side.ScrollableHeight > 0) tall += $" {name}多出{v.Side.ScrollableHeight:0}"; Shot(v, file == "" ? png : png.Replace(".png", $".{file}.png")); }
+        See(w, "平常", ""); w.Close(); Homes(See, keep); Is("設定視窗不用捲動就看得到全部選項", tall == "", tall);
+    }
+
+    // 接來、送回家：在暫存資料夾裡只放兩隻動物，真的按一遍。設定檔先移開，最後放回來
+    static void Homes(Action<MainWindow, string, string> see, Settings keep)
+    {
+        string root = Store.Root, tmp = Path.Combine(Path.GetTempPath(), "PawPointer.Home" + Process.GetCurrentProcess().Id), file = Path.Combine(root, "settings.json"); Directory.CreateDirectory(Path.Combine(tmp, "animals"));
+        Animal wolf = Animal.All[0], dog = Animal.All[1], shiba = Animal.All[2], gray = Animal.All[3]; MainWindow? w = null;
+        try
+        {
+            foreach (var a in new[] { wolf, dog }) File.Copy(Store.PathOf(a), Path.Combine(tmp, "animals", Path.GetFileName(Store.PathOf(a))));
+            Store.Root = tmp; File.Delete(file); MainWindow New() { var v = new MainWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000 }; v.Show(); Wait(.2); return v; }
+            System.Windows.Controls.RadioButton Card(int i) => w!.Cards.Children.OfType<System.Windows.Controls.RadioButton>().ElementAt(i); void Bring() => w!.Bring.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            w = New(); see(w, "第一次使用", "first"); w.OutlineBox.IsChecked = false; w.OutlineBox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            bool empty = w.AnimalName.Text == "先選一隻動物" && !w.Bring.IsVisible; Card(3).IsChecked = true; Wait(.1); empty &= !File.Exists(file) && w.AnimalName.Text == gray.Name && w.Bring.IsVisible; Is("第一次使用先空著，看看動物不會開始下載", empty);
+            Bring(); Is("按了接牠來才下載，先前改的選項一起存", Settings.Load() is { Fresh: false, Outline: false } first && first.Animal == gray && !w.Bring.IsVisible && w.FetchBar.IsVisible); w.Close();
+            new Settings { Animal = wolf, Size = keep.Size }.Save(); w = New(); Card(2).IsChecked = true; Wait(.1); w.cards[dog].More.Visibility = Visibility.Visible; see(w, "還沒接來", "home"); w.cards[dog].More.Visibility = Visibility.Hidden;
+            Is("看還沒接來的動物時，陪你的不變", Settings.Load().Animal == wolf && w.AnimalName.Text == shiba.Name && ((string)w.Bring.Content).Contains(shiba.MB + " MB"), w.Bring.Content);
+            Bring(); File.WriteAllText(Store.PathOf(shiba) + ".100.part", new string('x', 40)); w.ShowFetch(16); bool going = Settings.Load().Animal == shiba && w.FetchBar.Value == .4 && !w.Bring.IsVisible && !w.HomeItem(shiba).IsEnabled && !w.HomeItem(wolf).IsEnabled; see(w, "下載中", "fetch");
+            w.Modes.Children.OfType<System.Windows.Controls.RadioButton>().Last().IsChecked = true; w.ShowFetch(0); w.UpdateHint.Text = "更新不了，請檢查網路。\n" + w.UpdateHint.Text; Is("下載中看得到進度，失敗可以再試，都不能送回家", going && w.Bring.IsVisible && (string)w.Bring.Content == "再試一次"); see(w, "下載不了", "fail");
+            Card(1).IsChecked = true; Wait(.1); var menu = w.HomeItem(wolf); bool can = Settings.Load().Animal == dog && menu.IsEnabled && !w.HomeItem(dog).IsEnabled; w.Preview.Show(new Pose(Act.Sit, 1));
+            string mine = Path.Combine(tmp, "animals", "wolf-我的.txt"); File.WriteAllText(mine, ""); menu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            Is("換別隻後可以送回家，只清掉牠的圖", can && !Store.Has(wolf) && Store.Has(dog) && File.Exists(mine) && Store.Here().SequenceEqual([dog.Id]), menu.Header);
+            Card(0).IsChecked = true; Wait(.1); Is("送回家後卡片還在，可以再接來", w.AnimalName.Text == wolf.Name && w.Bring.IsVisible && Settings.Load().Animal == dog); see(w, "自由走動", "free");
+        }
+        finally { w?.Close(); Store.Root = root; keep.Save(); try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }
 
     static void Shot(MainWindow w, string png)

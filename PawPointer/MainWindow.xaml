@@ -33,6 +33,7 @@
           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1E3432"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="More" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="#DCE8E3"/><Setter Property="Foreground" Value="#1E3432"/><Setter Property="Padding" Value="7,1"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/></Style>
     <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/><Setter Property="Width" Value="48"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style x:Key="Tick" TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
   </Window.Resources>
@@ -44,21 +45,22 @@
     </DockPanel>
     <Border Grid.Column="1" Background="#F3F8F5" CornerRadius="24" Padding="22">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom">
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
           <Button x:Name="Toggle" Style="{StaticResource Btn}" FontSize="17" FontWeight="Bold" Click="OnToggle"/>
           <TextBlock x:Name="Hint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,10,0,0"/>
           <Button Style="{StaticResource Btn}" Background="#DCE8E3" Foreground="#1E3432" Margin="0,10,0,0" Content="結束程式並還原鼠標" Click="OnQuit"/>
         </StackPanel>
         <!-- 內容固定寬度，需要捲動時捲軸落在右邊的留白裡，不會擠到內容 -->
         <ScrollViewer x:Name="Side" VerticalScrollBarVisibility="Auto" Margin="0,0,-18,0"><StackPanel Width="296" HorizontalAlignment="Left">
-          <Grid Height="164">
+          <Grid Height="146">
             <Ellipse Fill="#BFD6CE" Width="200" Height="56" VerticalAlignment="Bottom" Margin="0,0,0,2"/>
-            <p:PetView x:Name="Preview" Width="176" Height="176" Margin="0,-12,0,0"/>
+            <p:PetView x:Name="Preview" Width="176" Height="176" Margin="0,-30,0,0"/>
           </Grid>
-          <TextBlock x:Name="AnimalName" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,8"/>
+          <TextBlock x:Name="AnimalName" FontSize="21" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+          <TextBlock x:Name="Intro" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="#4A6662" Margin="0,0,0,8"/>
           <StackPanel x:Name="Fetching" Margin="0,0,0,12" Visibility="Collapsed">
             <DockPanel>
-              <Button x:Name="Retry" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="12,5" Background="#DCE8E3" Foreground="#1E3432" FontSize="13" VerticalAlignment="Center" Margin="8,0,0,0" Content="重新下載" Visibility="Collapsed" Click="OnRetry"/>
+              <Button x:Name="Bring" DockPanel.Dock="Right" Style="{StaticResource Btn}" Padding="14,7" Background="#1E4B47" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" Click="OnBring"/>
               <TextBlock x:Name="FetchText" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" VerticalAlignment="Center" Margin="2,0,0,0"/>
             </DockPanel>
             <ProgressBar x:Name="FetchBar" Height="8" Margin="0,6,0,0" Maximum="1" Foreground="#C94F35" Background="#DCE8E3" BorderThickness="0" AutomationProperties.Name="下載進度"/>

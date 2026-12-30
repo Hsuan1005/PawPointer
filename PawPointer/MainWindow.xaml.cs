@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -51,7 +50,8 @@ public partial class MainWindow : Window
     readonly DispatcherTimer anim = new() { Interval = TimeSpan.FromMilliseconds(16) }, poll = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly DateTime start = DateTime.Now;
     readonly bool ready;
-    readonly Dictionary<Animal, TextBlock> notes = []; // 卡片上的「尚未下載」
+    internal readonly Dictionary<Animal, (Image Pic, TextBlock Note, Button More)> cards = [];
+    Animal? look, pet; // 正在看哪一隻、哪一隻正在陪你。看還沒接來的動物時兩者不同
     System.Diagnostics.Process? checking; int missing;
 
     public static void Open()
@@ -76,12 +76,20 @@ public partial class MainWindow : Window
         foreach (var a in Animal.All)
         {
             var box = new StackPanel(); // 名稱在下、坐著的樣子在上
-            box.Children.Add(new Image { Source = PetView.Thumb(a), Width = 176, Height = 176, Margin = new Thickness(-24, -38, -24, -22) });
+            var pic = new Image { Source = PetView.Thumb(a), Width = 176, Height = 176, Margin = new Thickness(-24, -38, -24, -22) }; box.Children.Add(pic);
             box.Children.Add(new TextBlock { Text = a.Name, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) });
-            var note = notes[a] = new TextBlock { Text = "尚未下載", FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x66, 0x62)), HorizontalAlignment = HorizontalAlignment.Center }; box.Children.Add(note);
-            var card = new RadioButton { Content = box, Style = (Style)Resources["Card"], GroupName = "animal", IsChecked = a == cfg.Animal && !cfg.Fresh };
+            var note = new TextBlock { FontSize = 11.5, Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0x66, 0x62)), HorizontalAlignment = HorizontalAlignment.Center }; box.Children.Add(note);
+            var more = new Button { Content = "⋯", Style = (Style)Resources["More"], Visibility = Visibility.Hidden, ToolTip = a.Name + "的選單" }; cards[a] = (pic, note, more);
+            var both = new Grid(); both.Children.Add(box); both.Children.Add(more);
+            var card = new RadioButton { Content = both, Style = (Style)Resources["Card"], GroupName = "animal", IsChecked = a == cfg.Animal && !cfg.Fresh };
             System.Windows.Automation.AutomationProperties.SetName(card, a.Name);
-            card.Checked += (_, _) => { cfg.Animal = a; Changed(); };
+            card.Checked += (_, _) => { look = a; if (Store.Has(a)) Choose(a); else { ShowConfig(); ShowFetch(16); } };
+            // 滑鼠移上去才出現「⋯」；按右鍵也可以
+            void Hover() => more.Visibility = Store.Has(a) && (card.IsMouseOver || card.IsKeyboardFocused) ? Visibility.Visible : Visibility.Hidden;
+            card.MouseEnter += (_, _) => Hover(); card.MouseLeave += (_, _) => Hover(); card.IsKeyboardFocusedChanged += (_, _) => Hover();
+            card.ContextMenu = new ContextMenu { FontFamily = FontFamily, FontSize = 14 }; card.ContextMenuOpening += (_, e) => { e.Handled = !Store.Has(a); Fill(); };
+            void Fill() { card.ContextMenu.Items.Clear(); card.ContextMenu.Items.Add(HomeItem(a)); }
+            more.Click += (_, _) => { Fill(); card.ContextMenu.PlacementTarget = more; card.ContextMenu.IsOpen = true; };
             Cards.Children.Add(card);
         }
         foreach (var (free, text) in new[] { (false, "跟著鼠標"), (true, "自由走動") })
@@ -96,12 +104,13 @@ public partial class MainWindow : Window
             r.Checked += (_, _) => { cfg.Marker = m; Changed(); };
             Markers.Children.Add(r);
         }
+        look = cfg.Fresh ? null : cfg.Animal; pet = look != null && Store.Has(look) ? look : null;
         SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; UpdateBox.IsChecked = cfg.Update; TestBox.IsChecked = cfg.Test; UpdateHint.Text = "版本 " + Update.Version; ShowStartup(true);
         anim.Tick += (_, _) => Animate();
         // 視窗不在最前面時停止預覽動畫，省電
         Activated += (_, _) => { anim.Start(); ShowStartup(true); }; // 可能剛在工作管理員裡改過
         Deactivated += (_, _) => anim.Stop();
-        ready = true; ShowConfig(); ShowState(7 | 16);
+        ready = true; ShowConfig(); ShowFetch(16); ShowState(7);
     }
 
     static nint Pet_ => Native.FindWindow(Resident.ClassName, null);
@@ -110,17 +119,29 @@ public partial class MainWindow : Window
     {
         SizeText.Text = $"{cfg.Size:0} px";
         FreeHint.Visibility = cfg.Free ? Visibility.Visible : Visibility.Collapsed; MarkerRow.Visibility = cfg.Free ? Visibility.Collapsed : Visibility.Visible;
-        if (cfg.Fresh) { AnimalName.Text = "先選一隻動物"; return; }
-        AnimalName.Text = cfg.Animal.Name; Preview.Animal = cfg.Animal; Preview.Outline = cfg.Outline; Preview.Show(new Pose(Act.Sit, 1));
+        Intro.Visibility = look == null ? Visibility.Collapsed : Visibility.Visible;
+        if (look == null) { AnimalName.Text = "先選一隻動物"; return; }
+        AnimalName.Text = look.Name; Intro.Text = look.Intro; Preview.Animal = look; Preview.Outline = cfg.Outline; Preview.Show(new Pose(Act.Sit, 1));
     }
 
     void Changed()
     {
         if (!ready) return;
-        bool picked = !cfg.Fresh || Cards.Children.Cast<RadioButton>().Any(c => c.IsChecked == true); // 第一次使用：選了動物才存，其他選項會一起存
-        if (picked) cfg.Save();
-        ShowConfig(); ShowFetch(16); if (!picked) return;
-        Native.PostMessage(Pet_, Resident.MsgReload, 0, 0);
+        if (!cfg.Fresh) { cfg.Save(); Native.PostMessage(Pet_, Resident.MsgReload, 0, 0); } // 第一次使用：選了動物才存，其他選項會一起存
+        ShowConfig(); ShowFetch(16);
+    }
+
+    // 換這隻陪你；還沒接來的由常駐程式去下載，好了才換
+    void Choose(Animal a) { if (!ready) return; cfg.Animal = a; cfg.Fresh = false; if (Store.Has(a)) pet = a; Changed(); }
+    void OnBring(object s, RoutedEventArgs e) { if (look != null) Choose(look); }
+
+    // 正在陪你的、正在過來的不能送回家
+    public MenuItem HomeItem(Animal a)
+    {
+        bool stay = a == pet || a == cfg.Animal && !cfg.Fresh;
+        var item = new MenuItem { Header = stay ? $"{a.Name}正在陪你，換別隻後才能送牠回家" : $"送{a.Name}回家（釋放 {a.MB} MB）", IsEnabled = !stay, ToolTip = "之後隨時可以再接牠來，需要網路" };
+        item.Click += (_, _) => { Store.Home(a); cards[a].More.Visibility = Visibility.Hidden; ShowConfig(); ShowFetch(16); };
+        return item;
     }
 
     // 常駐程式可能從快速鍵或系統匣切換，因此定時同步狀態
@@ -130,24 +151,32 @@ public partial class MainWindow : Window
         int state = (int)Native.SendMessage(Pet_, Resident.MsgState, 0, 0);
         if (state != 0)
         {
-            missing = 0; ShowState(state); ShowFetch(state);
+            missing = 0; pet = state >> 8 is > 0 and var i && i <= Animal.All.Length ? Animal.All[i - 1] : null; ShowState(state); ShowFetch(state);
             bool free = (state & 8) != 0; // 可能從右鍵選單切換了玩法
             if (free != cfg.Free && free == Settings.Load().Free) { cfg.Free = free; ((RadioButton)Modes.Children[free ? 1 : 0]).IsChecked = true; ShowConfig(); }
         }
         else if (++missing > 12) Close(); // 常駐程式已結束
     }
 
-    // 下載進度；好了就換成會動的預覽
-    void ShowFetch(int state)
+    // 每張卡片的狀態，以及正在看的這隻能做什麼；下載好了就換成會動的預覽
+    public void ShowFetch(int state)
     {
-        foreach (var n in notes) n.Value.Visibility = Store.Has(n.Key) ? Visibility.Collapsed : Visibility.Visible;
-        if (cfg.Fresh) { Fetching.Visibility = Visibility.Visible; FetchBar.Visibility = Visibility.Collapsed; FetchText.Text = "第一次選到的動物會先下載，每隻約 65～85 MB。之後就不必再下載。"; return; }
-        if (Store.Has(cfg.Animal)) { Fetching.Visibility = Visibility.Collapsed; if (!Preview.Moving) Preview.Animal = cfg.Animal; return; }
-        bool busy = (state & 16) != 0; double part = Store.Progress(cfg.Animal);
-        Fetching.Visibility = Visibility.Visible; FetchBar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed; Retry.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        FetchBar.Value = part; FetchText.Text = busy ? $"正在下載{cfg.Animal.Name}… {part * 100:0}%" : $"{cfg.Animal.Name}下載不了。請檢查網路，並確認資料夾可以寫入。";
+        bool busy = (state & 16) != 0;
+        foreach (var c in cards)
+        {
+            bool here = Store.Has(c.Key), coming = !here && busy && !cfg.Fresh && c.Key == cfg.Animal;
+            c.Value.Pic.Opacity = here ? 1 : .45; c.Value.Note.Text = coming ? $"正在過來 {Store.Progress(c.Key) * 100:0}%" : !here ? "在家裡" : c.Key == pet ? "正在陪你" : "";
+        }
+        bool wait = look != null && !cfg.Fresh && look == cfg.Animal, has = look != null && Store.Has(look); // wait：已經按了「接牠來」
+        if (has && !Preview.Moving) Preview.Animal = look;
+        Fetching.Visibility = has && wait ? Visibility.Collapsed : Visibility.Visible; if (has && wait) return;
+        FetchBar.Visibility = wait && busy ? Visibility.Visible : Visibility.Collapsed; Bring.Visibility = look == null || wait && busy ? Visibility.Collapsed : Visibility.Visible;
+        FetchText.TextAlignment = look == null ? TextAlignment.Center : TextAlignment.Left;
+        if (look == null) { FetchText.Text = "點左邊的動物看看牠是誰，喜歡就接牠來。"; return; }
+        double part = Store.Progress(look); FetchBar.Value = part;
+        FetchText.Text = has ? $"{look.Name}已經來了。" : !wait ? "只需要下載一次。" : busy ? $"{look.Name}正在過來… {part * 100:0}%" : $"{look.Name}來不了。請檢查網路，並確認資料夾可以寫入。";
+        Bring.Content = has ? "請牠陪我" : wait ? "再試一次" : $"接牠來（{look.MB} MB）";
     }
-    void OnRetry(object s, RoutedEventArgs e) { ShowFetch(16); Native.PostMessage(Pet_, Resident.MsgReload, 0, 0); }
 
     void OnUpdateBox(object s, RoutedEventArgs e) { cfg.Update = UpdateBox.IsChecked == true; cfg.Test = TestBox.IsChecked == true; Changed(); }
     // 有新版時，更新程序會關掉這個視窗，換好後再打開

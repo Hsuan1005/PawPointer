@@ -1,4 +1,4 @@
-// 小魯(柴犬，黃黑小狗)的外形：身體用幼犬體型(pup.mjs)，這裡只有立耳、捲尾、毛色與五官
+// 小魯(米克斯，黃黑小狗)的外形：身體用幼犬體型(pup.mjs)，這裡只有立耳、捲尾、毛色與五官
 import { COLOR, smin, clamp, abs, lin, limb, rig, mesh, join, len, mix, step, eyeKit } from './lib.mjs';
 import { neckShade, innerHind, uprightEar, animal, EX, EY, PHI, EYEZ, skull, PUP, line, smile, upright, blob } from './pup.mjs';
 Object.assign(COLOR, { fur: '#ffffff', gold: '#dc9a48', black: '#0b0a0a', nose: '#302f2e', line: '#241a16', white: '#ffffff', lid: '#5b3c26' });

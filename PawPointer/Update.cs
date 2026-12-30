@@ -1,9 +1,10 @@
 using System.Diagnostics;
+using System.Linq;
 using System.Reflection;
 namespace PawPointer;
 
 /// 自動更新：由常駐程式定時用 --update 啟動，做完就結束。
-/// 先把新程式和目前這隻動物的新圖都下載核對好，才換掉程式並重新啟動，所以中途失敗也不影響使用
+/// 先把新程式和已接來的動物的新圖都下載核對好，才換掉程式並重新啟動，所以中途失敗也不影響使用
 public static class Update
 {
     public const int Latest = 0, Failed = 1, Busy = 2, Done = 3; // 結束代碼
@@ -23,7 +24,7 @@ public static class Update
     }
 
     /// 有新版就下載好，放在 PawPointer.new.exe。傳回是否有新版可換
-    public static bool Prepare(long mine, bool test, string animal, string fresh)
+    public static bool Prepare(long mine, bool test, IEnumerable<string> animals, string fresh)
     {
         string at = Download.Site + (test ? "download/test/" : "latest/download/");
         string text; try { text = Download.Text(at + "manifest.txt"); } catch (System.Net.WebException e) when (e.Response is System.Net.HttpWebResponse { StatusCode: System.Net.HttpStatusCode.NotFound }) { return false; } // 還沒有支援自動更新的版本
@@ -31,7 +32,7 @@ public static class Update
         if (m.Build <= mine) return false;
         if (File.Exists(fresh)) File.Delete(fresh);
         Download.File(at + "PawPointer.exe", fresh, m.Exe);
-        if (m.Animals.TryGetValue(animal, out var hash)) Download.Animal(animal, hash);
+        foreach (var id in animals) if (m.Animals.TryGetValue(id, out var hash)) Download.Animal(id, hash); // 圖沒改的已經在，不會重新下載
         return true;
     }
 
@@ -53,7 +54,7 @@ public static class Update
         try
         {
             string fresh = Me.Replace(".exe", ".new.exe");
-            if (!Prepare(Build, cfg.Test, cfg.Fresh ? "" : cfg.Animal.Id, fresh)) return Latest;
+            if (!Prepare(Build, cfg.Test, cfg.Fresh ? Store.Here() : Store.Here().Union([cfg.Animal.Id]), fresh)) return Latest;
             nint pet = Native.FindWindow(Resident.ClassName, null); int state = 0; Process? running = null;
             if (pet != 0)
             {
