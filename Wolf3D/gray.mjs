@@ -1,4 +1,4 @@
-// 灰狼的外形：身體用幼犬體型(pup.mjs)，這裡只有圓立耳、腮毛、垂尾、清晰的色塊與五官
+// 溫尼(灰狼)的外形：身體用幼犬體型(pup.mjs)，這裡只有圓立耳、腮毛、垂尾、清晰的色塊與五官
 import { COLOR, smin, smax, cone, abs, clamp, curve, limb, rig, mesh, join, len, step, eyeKit } from './lib.mjs';
 import { neckShade, uprightEar, animal, PHI, skull, PUP, faceZ } from './pup.mjs';
 Object.assign(COLOR, { fur: '#a08d7f', dark: '#6f5549', cream: '#eae2d3', black: '#0f0e0e', nose: '#302f2e', white: '#ffffff', lid: '#3b2c28' });
@@ -37,6 +37,6 @@ const flat = eyeKit({ x: EX, y: EY, z: faceZ(EX, EY), phi: PHI, skull: p => (p[0
 const eyes = () => join(...[1, -1].map(s => flat.decal(s, 0, 0, 0.104, 0.113, 0.006, 'black')));
 const lights = () => join(...[1, -1].map(s => flat.decal(s, -0.030, 0.050, 0.025, 0.026, 0.010, 'white', 0.004)));
 
-export default animal({ title: '灰狼 3D 模型', head, tail: TAIL, eyes, lights, E, shape: { hang: 1, chase: true },
+export default animal({ title: '溫尼 3D 模型', head, tail: TAIL, eyes, lights, E, shape: { hang: 1, chase: true },
   bodyOf: (P, cell, box) => { const S = pose(P); return neckShade(mesh(S.body, ...box, S.paint, S, cell), S, P); }, headOf: (cell, occ, box) => mesh(head, ...box, headPaint, occ, cell),
   mats: [['Clay', 0.5, 0, 0.8], ['Glossy', 0.2, 0, 0.25], ['Light', 0.5, 0.8, 1], ['Body', 0.5, 0, 0.8], ['Line', 0.5, 0, 0.5]], look: { soft: 0.12, dim: [0.74, 0.96], boxes: [[-2.5, 7.5, 8, 6, 6, 5.5], [9, 5, -3, 2, 8, 1.6], [-9, 5, -3, 2, 8, 1.6]], sun: 2.36, key: '#f8fbff', side: 0.85, high: 2.4, env: 0.25, hemi: ['#fbf8f6', '#fff4ea', 1.0] } });

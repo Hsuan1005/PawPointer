@@ -58,10 +58,10 @@ public static class Program
             if (tail) { b.Chases = true; b.Play(); }
             if (from == "踉") { b = new(3); mx = 900; my = 500; for (int i = 0; i < 120; i++) b.Step(1 / 60.0, mx, my, n, 0, 0, 1920, 1080); x = mx; ox = x - 120; oy = b.Y - 125; }
             bool shaken = false;
-            for (int f = 0; f < (ill ? 175 : tail || roll ? 150 : 92); f++)
+            for (int f = 0; f < (ill ? 210 : tail || roll ? 150 : 92); f++)
             {
                 double t = f / 25.0; if (f <= 8 && from != "踉") { x = mx = b.X; y = my = b.Y; ox = x - w / 2; oy = y - 125; }
-                if (ill) { if (from == "放") { if (f == 8) b.Press(x, y); if (f == 62) b.Release(); if (f is > 8 and < 62) { double u = Math.Min(1, (f - 8) / 12.0); my = y - 40 * u * u * (3 - 2 * u); } if (f == 9) mx = x + 7; } }
+                if (ill) { if (from == "放") { if (f == 8) b.Press(x, y); if (f == 92) b.Release(); if (f is > 8 and < 92) { double u = Math.Min(1, (f - 8) / 12.0); my = y - 40 * u * u * (3 - 2 * u); } if (f == 9) mx = x + 7; } }
                 else if (roll)
                 {
                     if (from == "滾") { if (f is 8 or 95) b.Wheel(-120); if (f == 50) b.Wheel(120); }
@@ -70,7 +70,7 @@ public static class Program
                 else if (tail) { if (from == "斷" && f == 60) b.Press(mx = b.X, my = b.Y); if (from == "斷" && f is > 60 and < 110) { mx = b.X; my = 0; double u = Math.Min(1, (f - 60) / 14.0); mx = x; my = y - 45 * u * u * (3 - 2 * u); } if (from == "斷" && f == 110) b.Release(); }
                 else if (f == 8) b.Press(x, y); if (!ill && !tail && !roll && f == 62) b.Release();
                 if (!ill && !tail && !roll && f >= 8 && f < 62) { double u = Math.Min(1, (t - .32) / .5); mx = x + (t > .7 ? 55 * Math.Sin((t - .7) * 4.2) : 0); my = y - 45 * u * u * (3 - 2 * u); }
-                for (int k = 0; k < 4; k++) { if (from == "踉") { shaken |= b.Reeling; if (f >= 8 && !shaken) mx = x + 55 * Math.Sin((f - 8 + k / 4.0) / 25 * 26); else if (f > 8) mx += ((f > 128 ? ox + 262 : x) - mx) * (f > 128 ? .04 : .1); b.Step(.01, mx, my, n, 0, 0, 1920, 1080); continue; } if (from is "暈" or "放" && f is > 20 and < 48) mx = x + 55 * Math.Sin((f - 20 + k / 4.0) / 25 * 26); b.Roam(.01, mx, my, n, 0, 0, 1920, 1040); }
+                for (int k = 0; k < 4; k++) { if (from == "踉") { shaken |= b.Reeling; if (f >= 8 && !shaken) mx = x + 55 * Math.Sin((f - 8 + k / 4.0) / 25 * 26); else if (f > 8) mx += ((f > 163 ? ox + 262 : x) - mx) * (f > 163 ? .04 : .1); b.Step(.01, mx, my, n, 0, 0, 1920, 1080); continue; } if (from is "暈" or "放" && f is > 20 and < 83) mx = x + 55 * Math.Sin((f - 20 + k / 4.0) / 25 * 26); b.Roam(.01, mx, my, n, 0, 0, 1920, 1040); }
                 r.Draw(px, n, b.Pose, true, b.FaceRight);
                 var shot = new System.Drawing.Bitmap(w, h); using var g = System.Drawing.Graphics.FromImage(shot); g.Clear(System.Drawing.Color.FromArgb(0xB9, 0xCD, 0xC6));
                 using var pic = new System.Drawing.Bitmap(n, n, n * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, (IntPtr)px); g.DrawImage(pic, (int)(b.X - ox) - n / 2, (int)(b.Y - oy) - n / 2, n, n); if (from == "踉") g.FillEllipse(System.Drawing.Brushes.White, (int)(mx - ox) - 5, (int)(my - oy) - 5, 10, 10); shots.Add(shot);

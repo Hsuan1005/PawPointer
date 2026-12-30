@@ -55,7 +55,7 @@ static class Check
             }
         New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = frames.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count >= 15 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
         New(); b.Down(mx, my, 0); Go(.3, _ => mx += 4); Is("拖曳時掌壓著點跟著走", b.Act == Act.Hold, b.Act); b.Up(0); Go(1); Is("放開恢復", b.Act == Act.Stand, b.Act);
-        New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃後踉蹌幾步才坐下", b.Act is Act.Walk or Act.Stand && b.Reeling, b.Act); Go(1.3); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
+        New(); Go(2.3, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃後踉蹌幾步才坐下", b.Act is Act.Walk or Act.Stand && b.Reeling, b.Act); Go(1.3); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
         New(); var nap = new List<int>(); Act before = b.Act; int jump = 0;
         void Watch(int _) { if (b.Pose.Lie >= 0) { int f = frames.Frame(b.Pose); if (nap.Count > 0 && Math.Abs(f - nap[nap.Count - 1]) > 1) jump++; if (nap.Count == 0 || nap[nap.Count - 1] != f) nap.Add(f); } }
         Go(20, Watch); Is("久沒動就躺下睡著，14 格依序播完", b.Act == Act.Sleep && b.Pose.Lie < 0 && nap.Count == 14 && jump == 0, $"{b.Act} {nap.Count}格");
@@ -122,7 +122,7 @@ static class Check
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
         FreeWindow();
         Resident.EndTest(); mine.Save();
-        Woozy(); Rolling(); Follow();
+        Shaking(); Woozy(); Rolling(); Follow();
         Boot();
         Animals();
         Window(png);
@@ -298,12 +298,35 @@ static class Check
         b = new(2); Until(() => b.Act == Act.Sleep && b.Pose.Lie < 0, "睡著"); x = b.X; y = b.Y; b.Press(x, y); Go(.1, x, y); b.Release(); hit = false; Go(1.5, x, y, _ => hit |= b.Act == Act.Swat); Is("睡著時點牠會醒來站起來", !hit && b.Act is Act.Stand or Act.Walk && b.Pose.Lie < 0, b.Act);
         double tx = 960, ty = 400; b = new(3); Go(2, 5, 5); x = b.X; y = b.Y; b.Press(x + 10, y); for (int i = 0; i <= 60; i++) b.Roam(1 / 60.0, x + 10 + (tx - x) * i / 60, y + (ty - y) * i / 60, n, 0, 0, 1920, 1040);
         bool held = b.Held && Math.Abs(b.X - tx) + Math.Abs(b.Y - ty) < 1; b.Release(); Go(.5, tx + 10, ty); Is("按住可以拎到別處，放開就站好", held && !b.Held && Math.Abs(b.X - tx) + Math.Abs(b.Y - ty) < 2 && b.Act == Act.Stand, b.Act);
-        b.Press(b.X, b.Y); x = b.X; y = b.Y; for (int i = 0; i < 60; i++) b.Roam(1 / 60.0, x + (i / 5 % 2 == 0 ? i % 5 : 5 - i % 5) * 25, y, n, 0, 0, 1920, 1040); bool stars = b.Act == Act.Carry && b.Pose.Stars > 0; b.Release(); Go(.6, 5, 5); Is("拎著搖晃會冒星星，放下後頭暈", stars && b.Act == Act.Dizzy, $"{stars} {b.Act}"); Go(3.5, 5, 5); Is("頭暈會好", b.Act != Act.Dizzy, b.Act);
+        b.Press(b.X, b.Y); x = b.X; y = b.Y; for (int i = 0; i < 160; i++) b.Roam(1 / 60.0, x + (i / 5 % 2 == 0 ? i % 5 : 5 - i % 5) * 25, y, n, 0, 0, 1920, 1040); bool stars = b.Act == Act.Carry && b.Pose.Stars > 0; b.Release(); Go(.6, 5, 5); Is("拎著搖晃會冒星星，放下後頭暈", stars && b.Act == Act.Dizzy, $"{stars} {b.Act}"); Go(3.5, 5, 5); Is("頭暈會好", b.Act != Act.Dizzy, b.Act);
         b = new(4); Until(() => b.Act == Act.Stand && b.Pose.Low < 0, "站著"); b.Wheel(120); Go(.4, 5, 5); Is("在牠身上滾滾輪會翻滾", b.Act == Act.Roll, b.Act);
         b = new(5); Go(20, 5, 5); x = b.X; y = b.Y; double jump = 0, lx = x, ly = y; for (int i = 0; i < 240; i++) { b.Step(1 / 60.0, 300, 300, n, 0, 0, 1920, 1080); jump = Math.Max(jump, Math.Abs(b.X - lx) + Math.Abs(b.Y - ly)); lx = b.X; ly = b.Y; }
         Is("切回跟著鼠標：從原地跑過去，不會瞬移", jump < 60 && Math.Abs(b.X - 300) + Math.Abs(b.Y - 300) < 90, $"每格最多 {jump:0} px");
         x = b.X; y = b.Y; b.Roam(1 / 60.0, 5, 5, n, 0, 0, 1920, 1040); Is("切到自由走動：從原地開始", Math.Abs(b.X - x) + Math.Abs(b.Y - y) < 3);
         b.Roam(1 / 60.0, 5, 5, n, 0, 0, 200, 200); Is("螢幕變小時回到畫面內", b.X < 200 && b.Y < 200);
+    }
+
+    // 搖一下不會暈，連續搖夠久才會；中間停一下就重新算
+    static void Shaking()
+    {
+        string bad = ""; double soon = 99, late = 0;
+        foreach (bool held in new[] { false, true })
+            foreach (int hz in new[] { 60, 144 })
+                foreach (double speed in new[] { 14.0, 18, 26, 34 }) // 每秒來回約 4.5 到 11 次
+                {
+                    double Shake(double on, double pause) // 每次搖 on 秒、停 pause 秒，傳回多久後頭暈，-1 = 沒暈
+                    {
+                        var b = new Brain(3); double mx = 5, my = 5, t = 0, s = 0; bool ill = false;
+                        void Go() { if (held) b.Roam(1.0 / hz, mx, my, 90, 0, 0, 1920, 1040); else b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); }
+                        if (!held) { mx = 900; my = 500; } for (int i = 0; i < hz * 2; i++) Go();
+                        if (held) { mx = b.X; my = b.Y; b.Press(mx, my); mx += 10; for (int i = 0; i < hz; i++) Go(); }
+                        for (double c = mx; t < 9 && !ill; t += 1.0 / hz) { if (t % (on + pause) < on) s += 1.0 / hz; mx = c + 60 * Math.Sin(s * speed); Go(); ill = b.Reeling || b.Pose.Woozy; }
+                        return ill ? t : -1;
+                    }
+                    double took = Shake(99, 0); if (took is < 2 or > 2.8) bad += $" {held}/{hz}/{speed}:{took:0.0}秒"; soon = Math.Min(soon, took); late = Math.Max(late, took);
+                    if (Shake(1.4, .8) >= 0) bad += $" {held}/{hz}/{speed}斷續也暈";
+                }
+        Is("連續搖晃夠久才會頭暈，搖一下停一下不會", bad == "", $"{soon:0.0}～{late:0.0} 秒{bad}");
     }
 
     // 抱著搖晃：眼睛打轉、冒星星，時間到就恢復；提早放下則坐著把剩下的暈完，總時間一樣
@@ -335,7 +358,7 @@ static class Check
             for (int k = 0; k < 30; k++) // 開始暈之後過多久鼠標才跑走；後面的已經坐著休息或睡著了
             {
                 var b = new Brain(k); double mx = 700, my = 500, wait = 1 + k * (k < 20 ? .25 : .9), since = -1, was = 0, first = -1; for (int i = 0; i < hz * 1.5; i++) b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080);
-                for (int i = 0; i < hz * (wait + 6); i++)
+                for (int i = 0; i < hz * (wait + 8); i++)
                 {
                     double t = i * 1.0 / hz; if (since < 0 && b.Reeling) since = t; if (since < 0) mx = 700 + 60 * Math.Sin(t * 26); else mx = t - since > wait ? 1500 : 700;
                     double x = b.X, y = b.Y; b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); if (since < 0 || t - since < 1) continue;
@@ -394,10 +417,10 @@ static class Check
                 for (int i = 0; i < hz * (1.5 + seed * .7); i++) One(false);
                 if (free) { mx = b.X; my = b.Y; b.Press(mx, my); }
                 double x = mx, at0 = seed * .1; int ms = 0;
-                for (int i = 0; i < hz * 9; i++)
+                for (int i = 0; i < hz * 13; i++)
                 {
                     double t = i * 1.0 / hz; if (since < 0 && b.Reeling) since = t; double k = since < 0 ? -1 : t - since;
-                    if (since < 0 || name == "一直搖" && k < 2 || k < .1) mx = x + 60 * Math.Sin(t * 26);
+                    if (since < 0 || name == "一直搖" && k < 3.5 || k < .1) mx = x + 60 * Math.Sin(t * 26);
                     if (name == "跑走" && k > 1.5 + at0 * 2) mx = x + 500;
                     if (name == "點擊" && k > at0 * 4 && ms == 0) { b.Down(mx, my, 0); ms = i; } if (name == "點擊" && ms > 0 && i == ms + hz / 8) b.Up(0);
                     if (name == "拖曳" && k > at0 * 3) { if (ms == 0) { b.Down(mx, my, 0); ms = i; } mx = x + Math.Min(200, (i - ms) * 120.0 / hz); }
@@ -468,9 +491,9 @@ static class Check
                 for (int i = 0; i < hz; i++) One(false); for (int i = 0; i < hz * 2000 && !Ready(); i++) One(false);
                 if (name == "翻滾") { b.Wheel(120); for (int i = 0; i < hz * (.1 + seed * .1); i++) One(false); }
                 if (name == "揮掌") { b.Press(b.X, b.Y); b.Release(); for (int i = 0; i < hz * (.05 + seed * .05); i++) One(false); }
-                if (name == "頭暈") { mx = b.X; my = b.Y; b.Press(mx, my); double c = mx; for (int i = 0; i < hz * 1.6; i++) { mx = c + 60 * Math.Sin(i * 1.0 / hz * 26); One(false); } b.Release(); for (int i = 0; i < hz * (.6 + seed * .2); i++) One(false); if (b.Act != Act.Dizzy) bad += " 沒頭暈"; }
-                mx = b.X; my = b.Y; b.Press(mx, my); One(true); double x = mx, y = my; int frames = (int)(hz * (name == "很快放開" ? .1 + seed * .06 : name == "暈完才放" ? 4.6 : name == "搖晃" ? 1.5 + seed * .13 : 1.8)); bool up = false;
-                for (int i = 0; i < frames; i++) { double t = i * 1.0 / hz; mx = x + (name == "搖晃" || name == "暈完才放" && t < 1.4 ? 60 * Math.Sin(t * 26) : name == "暈完才放" ? 60 * Math.Sin(1.4 * 26) : 90 * Math.Sin(t * 4) * (x < 960 ? 1 : -1)); my = y - Math.Min(40, i * 2); One(true); if (!up && b.Pose.Lift == 1) { up = true; late = t; } }
+                if (name == "頭暈") { mx = b.X; my = b.Y; b.Press(mx, my); double c = mx; for (int i = 0; i < hz * 3; i++) { mx = c + 60 * Math.Sin(i * 1.0 / hz * 26); One(false); } b.Release(); for (int i = 0; i < hz * (.6 + seed * .2); i++) One(false); if (b.Act != Act.Dizzy) bad += " 沒頭暈"; }
+                mx = b.X; my = b.Y; b.Press(mx, my); One(true); double x = mx, y = my; int frames = (int)(hz * (name == "很快放開" ? .1 + seed * .06 : name == "暈完才放" ? 6 : name == "搖晃" ? 2.9 + seed * .13 : 1.8)); bool up = false;
+                for (int i = 0; i < frames; i++) { double t = i * 1.0 / hz; mx = x + (name == "搖晃" || name == "暈完才放" && t < 2.8 ? 60 * Math.Sin(t * 26) : name == "暈完才放" ? 60 * Math.Sin(2.8 * 26) : 90 * Math.Sin(t * 4) * (x < 960 ? 1 : -1)); my = y - Math.Min(40, i * 2); One(true); if (!up && b.Pose.Lift == 1) { up = true; late = t; } }
                 b.Release(); for (int i = 0; i < hz * 1.2; i++) One(true);
                 most = Math.Max(most, worst); if (worst > 20) bad += $" {name}{seed}:{worst:0}%({at})"; if (!up && name != "很快放開") bad += $" {name}沒抱起來"; if (seed == 0) all += $" {name}{worst:0}%/{late:0.0}秒"; if (b.Act == Act.Carry) bad += $" {name}沒放下";
             }
@@ -582,7 +605,7 @@ static class Check
                     if (!whole)
                     {
                         did = b.Act == act; back = !did; double x = mx, took = 0; if (how == "移動滑鼠") mx += seed % 4 < 2 ? 400 : -400; if (how == "滾輪") b.Wheel(120); if (how == "點擊") { b.Down(mx, my, 0); b.Up(0); } if (free) { x = mx = b.X; my = b.Y; b.Press(mx, my); One(); mx += 20; }
-                        for (int i = 0; i < hz * 1.5; i++) { if (how == "搖晃" && i < hz) mx = x + 60 * Math.Sin(i * 26.0 / hz); One(); if (!back) took = i / (double)hz; } if (took > .42) bad += $" {t}{how}{seed}收尾{took:0.00}秒"; if (free) b.Release();
+                        for (int i = 0; i < hz * (how == "搖晃" ? 3 : 1.5); i++) { if (how == "搖晃" && i < hz * 2.4) mx = x + 60 * Math.Sin(i * 26.0 / hz); One(); if (!back) took = i / (double)hz; } if (took > .42) bad += $" {t}{how}{seed}收尾{took:0.00}秒"; if (free) b.Release();
                     }
                     if (!back) bad += $" {t}{how}{seed}沒結束"; if (worst > Math.Max(20, usual)) bad += $" {t}{how}{seed}:{worst:0}%({at})"; if (slide > 1.5 && !free) bad += $" {t}{how}{seed}滑動{slide:0.0}px"; if (whole && ill != (t == Brain.Trick.Chase)) bad += $" {t}{how}{seed}頭暈{ill}"; if (whole && b.Reeling) bad += $" {t}{seed}沒恢復"; top = Math.Max(top, worst);
                 }

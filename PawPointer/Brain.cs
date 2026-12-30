@@ -14,7 +14,7 @@ public partial class Brain
 
     public const double SlapTime = .4, Contact = .13; // 拍一下的時間，以及掌落地的時刻
     public const double Wag = 1.8; // 搖尾巴的快慢(每秒弧度)
-    const double HitTime = .2, DizzyTime = 2.4, SitAfter = 5, NapAfter = 15;
+    const double HitTime = .2, DizzyTime = 2.4, ShakeTime = 2, SitAfter = 5, NapAfter = 15;
     public const double Floor = .265, Reach = .21; // 地面在圖案中心下方多少、前掌碰得到多遠，以動物邊長為 1
     public const double Flat = .41; // 俯視的地面，上下距離看起來比較短
     public double Mark = 8.5; // 鼠標圖案的半徑(像素)
@@ -185,18 +185,22 @@ public partial class Brain
         return Math.Abs(turn);
     }
 
-    // 短時間內左右來回多次 = 搖晃滑鼠
+    // 不停地左右來回，搖得夠久才會頭暈；中間停下來就重新算
     void Shake(double dx, double size)
     {
         if (dx == 0) return;
         int dir = Math.Sign(dx);
         if (dir != lastDir)
         {
-            if (travel > size * .6) flips.Add(T);
+            if (travel > size * .6)
+            {
+                if (flips.Count > 0 && T - flips[flips.Count - 1] > .4) flips.Clear();
+                flips.Add(T); while (T - flips[0] > ShakeTime + 1) flips.RemoveAt(0);
+                double time = T - flips[0];
+                if (time >= ShakeTime && flips.Count > time * 3.5 && !drag) { Faint(); flips.Clear(); }
+            }
             travel = 0; lastDir = dir;
         }
         travel += Math.Abs(dx);
-        while (flips.Count > 0 && T - flips[0] > 1) flips.RemoveAt(0);
-        if (flips.Count >= 5 && !drag) { Faint(); flips.Clear(); }
     }
 }

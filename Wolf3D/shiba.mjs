@@ -1,4 +1,4 @@
-// 柴犬(黃黑小狗)的外形：身體用幼犬體型(pup.mjs)，這裡只有立耳、捲尾、毛色與五官
+// 小魯(柴犬，黃黑小狗)的外形：身體用幼犬體型(pup.mjs)，這裡只有立耳、捲尾、毛色與五官
 import { COLOR, smin, clamp, abs, lin, limb, rig, mesh, join, len, mix, step, eyeKit } from './lib.mjs';
 import { neckShade, innerHind, uprightEar, animal, EX, EY, PHI, EYEZ, skull, PUP, line, smile, upright, blob } from './pup.mjs';
 Object.assign(COLOR, { fur: '#ffffff', gold: '#dc9a48', black: '#0b0a0a', nose: '#302f2e', line: '#241a16', white: '#ffffff', lid: '#5b3c26' });
@@ -52,6 +52,6 @@ const eyes = () => join(...[1, -1].flatMap(s => [E.decal(s, 0, 0, 0.166, 0.164, 
 const lights = () => join(...[1, -1].map(s => E.decal(s, s * -0.020 - (s > 0 ? 0.050 : 0.040), 0.070, 0.034, 0.035, 0.024, 'white', 0.004)));
 const mouth = () => join(line(t => { const x = mix(-0.255, 0.255, t); return [x, smile(x) - 0.012]; }, 0.0045, 90), line(t => [0, mix(1.330, 1.223, t)], 0.0045, 12));
 
-export default animal({ title: '柴犬 3D 模型', head, tail: TAIL, eyes, lights, mouth, E, shape: { coil: true, chase: true },
+export default animal({ title: '小魯 3D 模型', head, tail: TAIL, eyes, lights, mouth, E, shape: { coil: true, chase: true },
   bodyOf: (P, cell, box) => { const S = pose(P); return neckShade(dye(mesh(S.body, ...box, [], S, cell), p => bodyTint(p, S, P)), S, P); }, headOf: (cell, occ, box) => dye(mesh(head, ...box, [], occ, cell), headTint),
   mats: [['Clay', 0.5, 0, 0.8], ['Glossy', 0.2, 0, 0.25], ['Light', 0.5, 0.8, 1], ['Body', 0.5, 0, 0.8], ['Line', 0.5, 0, 0.5]], look: { soft: 0.12, dim: [0.74, 0.96], boxes: [[-2.5, 7.5, 8, 6, 6, 5.5], [9, 5, -3, 2, 8, 1.6], [-9, 5, -3, 2, 8, 1.6]], sun: 2.25, key: '#f0f7ff', side: 0.85, high: 2.4, env: 0.25, hemi: ['#fff3e6', '#ffe6cc', 1.05] } });
