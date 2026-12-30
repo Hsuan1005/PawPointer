@@ -1,7 +1,7 @@
 namespace PawPointer;
 
 /// 動物的行為：只有計算，不碰視窗。座標單位為螢幕像素。
-/// 鼠標當成地上的一個點，動物的腳踩在同一片地面上，從後面追到前掌剛好碰到它。
+/// 鼠標當成地上的一個點，動物的腳踩在同一片地面上，追到旁邊停下，留一點空隙不遮住它；點擊時才撲上前拍。
 public class Brain
 {
     public double X, Y, T; // X,Y 是圖案中心
@@ -9,15 +9,18 @@ public class Brain
     public Act Act { get; private set; } = Act.Stand;
     /// 面向：0 朝向觀眾(往下)，π 背對觀眾(往上)，中間為側面；左右由 FaceRight 決定
     public double Turn => Math.Abs(heading);
-    public Pose Pose => new(Act, Act is Act.Stand or Act.Sit ? sway : Act == Act.Sleep ? nap : T, phase, Math.Max(0, slap) / SlapTime, angle, Turn, paw, T - hit < HitTime ? Math.Max(.01, (T - hit) / HitTime) : 0, dotX, dotY, low > 0 && low < 1 ? low : -1, lie > 0 && lie < 1 ? lie : -1, run);
+    public Pose Pose => new(Act, Act is Act.Stand or Act.Sit ? sway : Act == Act.Sleep ? nap : T, phase, Math.Max(0, slap) / SlapTime, angle, Turn, paw, T - hit < HitTime ? Math.Max(.01, (T - hit) / HitTime) : 0, dotX, dotY, low > 0 && low < 1 ? low : -1, lie > 0 && lie < 1 ? lie : -1, run, curl > 0 && curl < 1 ? curl : -1);
     public double Running => run;
 
     public const double SlapTime = .4, Contact = .13; // 拍一下的時間，以及掌落地的時刻
     const double HitTime = .2, DizzyTime = 2.4, SitAfter = 5, NapAfter = 15;
     public const double Floor = .265, Reach = .21; // 地面在圖案中心下方多少、前掌碰得到多遠，以動物邊長為 1
     public const double Flat = .41; // 俯視的地面，上下距離看起來比較短
-    double heading = -Math.PI / 2, phase, angle, slap = -1, hit = -9, dizzy, roll, rollDir, idle, still, lastMx = double.NaN, lastMy, downX, downY, travel, dotX, dotY, sway, low, lie, nap, run;
-    double aside = double.NaN, asideX, asideY;
+    public double Mark = 8.5; // 鼠標圖案的半徑(像素)
+    /// 平常停在離點多遠：連躺下時都不會碰到鼠標圖案；朝下時地面看起來較短，要多留一些
+    public double Rest(double a, double size) => .42 + (Mark / size * 200 - 14) * (.006 + .007 * Math.Max(0, Math.Cos(a)));
+    double heading = -Math.PI / 2, phase, angle, slap = -1, hit = -9, dizzy, roll, rollDir, idle, still, lastMx = double.NaN, lastMy, downX, downY, travel, dotX, dotY, sway, low, lie, nap, run, curl, spin;
+    double aside = double.NaN, asideX, asideY, goX, goY; // goX,goY：鼠標在地面上的移動速度(平滑過)
     int lastDir, paw;
     bool down, drag, going, hurry;
     readonly List<double> flips = [];
@@ -29,7 +32,7 @@ public class Brain
         slap = slap >= 0 ? .04 : 0; // 連點時不必從頭抬手
     }
     public void Up(int button) { if (button != paw) return; down = drag = false; idle = 0; }
-    public void Wheel(int delta) { roll = .45; rollDir = delta > 0 ? -1 : 1; idle = 0; }
+    public void Wheel(int delta) { roll = .35; rollDir = delta > 0 ? -1 : 1; idle = 0; }
 
     /// mx,my 滑鼠位置；size 動物邊長；left..bottom 所在螢幕範圍
     public void Step(double dt, double mx, double my, double size, double left, double top, double right, double bottom)
@@ -37,9 +40,10 @@ public class Brain
         dt = Math.Min(dt, .1);
         T += dt;
         double floor = size * Floor, reach = size * Reach;
-        if (double.IsNaN(lastMx)) { lastMx = mx; lastMy = my; X = mx + reach; Y = my - floor; Clamp(ref X, ref Y); }
+        if (double.IsNaN(lastMx)) { lastMx = mx; lastMy = my; X = mx + size * Rest(Math.PI / 2, size); Y = my - floor; Clamp(ref X, ref Y); }
 
         double dx = mx - lastMx, moved = Math.Abs(dx) + Math.Abs(my - lastMy);
+        double ease = 1 - Math.Exp(-dt * 10); goX += (dx / dt - goX) * ease; goY += ((my - lastMy) / Flat / dt - goY) * ease;
         lastMx = mx; lastMy = my;
         idle = moved > 0 ? 0 : idle + dt;
         if (down && Math.Abs(mx - downX) + Math.Abs(my - downY) > 10) drag = true;
@@ -48,12 +52,19 @@ public class Brain
         // 以地面座標看鼠標在哪個方向、多遠
         double gx = mx - X, gy = (my - Y - floor) / Flat, d = Math.Sqrt(gx * gx + gy * gy);
         double a = d > reach * .35 ? Math.Atan2(gx, gy) : heading;
-        // 停在鼠標正下方時背對著人，身體又擋住鼠標，所以繞到旁邊去
+        double rate = Math.Sqrt(goX * goX + goY * goY); bool rush = rate > size;
+        if (rush && gx * goX + gy * goY < reach * .8 * rate) a = Math.Atan2(goX, goY); // 擋在鼠標前進的路上時，讓到後面再追，才不會被頂著走
+        // 從下方追上來時身體會擋住鼠標，所以直接往旁邊繞；靠螢幕邊緣時選有空間的那一側
         if (Math.Abs(mx - asideX) + Math.Abs(my - asideY) > size * .08) aside = double.NaN;
-        if (double.IsNaN(aside) && still > .2 && slap < 0 && !down && Math.Abs(a) > 1.95) { aside = heading > 0 ? 1.7 : -1.7; asideX = mx; asideY = my; }
+        if (double.IsNaN(aside) && Math.Abs(a) > 1.95)
+        {
+            double room = size * (.34 + Rest(1.7, size)); asideX = mx; asideY = my;
+            aside = mx - left < room ? -1.7 : right - mx < room ? 1.7 : (rush && Math.Abs(goX) > size * .5 ? goX > 0 : Math.Abs(gx) > reach * .3 ? gx > 0 : heading > 0) ? 1.7 : -1.7;
+        }
         if (!double.IsNaN(aside)) a = aside;
 
-        double tx = mx - reach * Math.Sin(a), ty = my - reach * Math.Cos(a) * Flat - floor;
+        double gap = slap >= 0 || drag ? reach : size * Rest(a, size); // 拍地和拖曳時才靠近到手掌碰得到
+        double tx = mx - gap * Math.Sin(a), ty = my - gap * Math.Cos(a) * Flat - floor;
         double ex = tx - X, ey = (ty - Y) / Flat, off = Math.Sqrt(ex * ex + ey * ey);
         if (off > reach * .4 || slap >= 0 || drag) going = true; else if (off < reach * .06) going = false; // 鼠標小動時留在原地
         double px = X, py = Y;
@@ -67,11 +78,10 @@ public class Brain
             X += sx; Y += sy;
         }
         else hurry = false;
-        run = drag || slap >= 0 || dizzy > 0 || roll > 0 ? 0 : hurry ? Math.Min(1, run + dt / .3) : Math.Max(0, run - dt / .25);
+        run = drag || slap >= 0 || dizzy > 0 || curl > 0 ? 0 : hurry ? Math.Min(1, run + dt / .3) : Math.Max(0, run - dt / .25);
         double step = Math.Sqrt((X - px) * (X - px) + (Y - py) * (Y - py)), speed = step / dt;
 
-        dizzy = Math.Max(0, dizzy - dt); roll = Math.Max(0, roll - dt);
-        if (roll > 0) angle += rollDir * dt * 620; else angle = 0;
+        dizzy = Math.Max(0, dizzy - dt); Tumble(dt);
         if (slap >= 0)
         {
             bool before = slap < Contact; slap += dt;
@@ -80,15 +90,16 @@ public class Brain
             if (slap > SlapTime) slap = -1;
         }
 
-        double turned = dizzy > 0 || roll > 0 || lie > .3 && slap < 0 && !drag ? 0 : Look(mx - X, (my - Y - floor) / Flat, reach, dt);
-        phase += Math.Min(step / size * (9 - 6 * run) + turned * 1.6, dt * (24 - 5 * run)); // 跑步的步幅大，同樣距離踏的步數少
+        double turned = dizzy > 0 || lie > .3 && slap < 0 && !drag ? 0 : Look(mx - X, (my - Y - floor) / Flat, reach, dt);
+        bool back = (X - px) * Math.Sin(heading) + (Y - py) * Math.Cos(heading) < 0; // 面向鼠標往後退時，腳步倒著走
+        phase += Math.Min(step / size * (9 - 6 * run) + turned * 1.6, dt * (24 - 5 * run)) * (back && run == 0 ? -1 : 1); // 跑步的步幅大，同樣距離踏的步數少
         if (speed > size * .3 || turned > dt * 1.5) still = 0; else still += dt;
 
-        Act = dizzy > 0 ? Act.Dizzy : drag ? Act.Hold : slap >= 0 ? Act.Swat : roll > 0 ? Act.Roll
+        Act = dizzy > 0 ? Act.Dizzy : drag ? Act.Hold : slap >= 0 ? Act.Swat : curl > 0 ? Act.Roll : roll > 0 ? Act.Stand // 坐著或睡著時先起身再翻滾
             : still < .1 ? Act.Walk : idle > NapAfter && (Act == Act.Sleep || Act == Act.Sit && low == 1 && Math.Abs(Math.Sin(sway * 1.8)) < .15) ? Act.Sleep : idle > SitAfter && (Act == Act.Sit || Math.Abs(Math.Sin(sway * 1.8)) < .15) ? Act.Sit : Act.Stand; // 尾巴擺回中間才坐下，動作才接得上
-        if (Act == Act.Sit) low = Math.Min(1, low + dt / .35); else if (Act == Act.Sleep) low = 1; else if (Act is Act.Stand or Act.Walk) low = lie > 0 ? 1 : Math.Max(0, low - dt / .16); else low = 0;
+        if (Act == Act.Sit) low = Math.Min(1, low + dt / .35); else if (Act == Act.Sleep) low = 1; else if (Act is Act.Stand or Act.Walk) low = lie > 0 ? 1 : Math.Max(0, low - dt / (roll > 0 ? .1 : .16)); else low = 0;
         if (Act == Act.Sleep) { lie = Math.Min(1, lie + dt / 1.1); nap = lie < 1 ? 0 : nap + dt; }
-        else { nap = 0; lie = Act is Act.Stand or Act.Walk ? Math.Max(0, lie - dt / .35) : 0; }
+        else { nap = 0; lie = Act is Act.Stand or Act.Walk ? Math.Max(0, lie - dt / (roll > 0 ? .18 : .35)) : 0; }
         if (Act is not (Act.Stand or Act.Sit)) sway = 0; else if (low is 0 or 1) sway += dt; else sway = 0; // 每次站定都從尾巴在中間開始
         dotX = 100 + (mx - X) / size * 200; dotY = 100 + (my - Y) / size * 200;
 
@@ -96,6 +107,18 @@ public class Brain
         {
             x = Math.Max(left + size * .34, Math.Min(right - size * .34, x)); y = Math.Max(top + size * .4, Math.Min(bottom - size * .36, y));
         }
+    }
+
+    // 翻滾：站著縮成球 → 加速滾動 → 滾滿整圈才慢下來 → 展開站好
+    void Tumble(double dt)
+    {
+        if (dizzy > 0 || drag || slap >= 0) { roll = curl = angle = spin = 0; return; }
+        if (curl == 0 && (roll <= 0 || low > 0 || lie > 0)) return;
+        if (curl < 1) { curl = roll > 0 ? Math.Min(1, curl + dt / .18) : Math.Max(0, curl - dt / .22); return; }
+        if (roll > 0) { roll -= dt; spin += Math.Max(-dt * 6000, Math.Min(dt * 6000, rollDir * 780 - spin)); angle += spin * dt; return; }
+        double left = rollDir > 0 ? Math.Ceiling(angle / 360) * 360 - angle : angle - Math.Floor(angle / 360) * 360;
+        spin = rollDir * Math.Max(200, Math.Min(780, left * 8));
+        if (left <= Math.Abs(spin) * dt) { angle = spin = 0; curl = .999; } else angle += spin * dt;
     }
 
     // 平順地轉向鼠標，傳回這次轉了多少

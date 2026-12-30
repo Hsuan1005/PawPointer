@@ -9,9 +9,9 @@ public sealed unsafe class Sprites
     public static Sprites Wolf => wolf ??= new("wolf");
 
     public const int Size = 224, Pad = 8, Side = Size + 2 * Pad; // 四周留白，取樣時不必逐點檢查邊界
-    const int Kinds = 16;
+    const int Kinds = 17;
     public readonly uint[] Pixels = new uint[Side * Side]; public int X, Y, W, H; // 目前這格與它的範圍
-    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run } // 檔案裡的順序
+    enum Set { Sit, Walk, Stand, SwatL, SwatR, SwatB, Roll, Dizzy, Sleep, Blink, StandBlink, SitDown, LieDown, Jog1, Jog2, Run, Curl } // 檔案裡的順序
     readonly Stream file; readonly long start; // 圖在程式檔裡的位置
     readonly int[] first, count, dirs, offset;
     readonly byte[] row = new byte[5 * Size], head = new byte[8];
@@ -69,7 +69,8 @@ public sealed unsafe class Sprites
         double cycle = s.Act switch { Act.Walk => s.Phase / (2 * Math.PI), Act.Roll => s.Angle / 360, Act.Dizzy => s.T * 1.3, _ => 0 };
         int i = (int)Math.Floor((cycle - Math.Floor(cycle)) * n) % n; // 循環動作
         if (slap) i = SlapFrame(s);
-        if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
+        if (s.Act == Act.Roll && s.Curl >= 0) { act = (int)Set.Curl; i = Math.Min(count[act] - 1, (int)(s.Curl * count[act])); }
+        else if (s.Lie >= 0 && (s.Act is Act.Stand or Act.Walk or Act.Sleep)) { act = (int)Set.LieDown; i = Math.Min(count[act] - 1, (int)(s.Lie * count[act])); }
         else if (s.Low >= 0 && (s.Act is Act.Sit or Act.Stand or Act.Walk)) { act = (int)Set.SitDown; i = Math.Min(count[act] - 1, (int)(s.Low * count[act])); }
         else if (s.Act is Act.Sit or Act.Stand)
         {

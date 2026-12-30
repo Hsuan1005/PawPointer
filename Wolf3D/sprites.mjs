@@ -40,7 +40,7 @@ const gait = (q, t) => {
 };
 // 站在地上的點後面，尾巴翹高
 const up = (t = 0) => [[0, 0.98, -0.84], [0, 1.16, -1.10], [0.10 * t, 1.46, -1.22], [0.22 * t, 1.76, -1.16]];
-const stand = (t = 0) => ({ ...STAND, stand: false, soft: 0.12, legs: STAND.legs.map(l => ({ ...l })), tail: up(t), head: H([0, 1.10, 0.05], 0.4, 0.10) });
+const stand = (t = 0) => ({ ...STAND, stand: false, soft: 0.12, legs: STAND.legs.map(l => ({ ...l })), tail: up(t), head: H([0, 1.10, 0.05], 0.4, 0.04) });
 // 拍地：L/R 表示左右前掌是否出手(左掌在 +x)。先抬起、舉高，再壓低前半身拍在點上
 const lift = (L, R) => ({ ...stand(0.5), th: 0.08,
   legs: [...both(s => (s > 0 ? L : R) ? { H: [s * 0.30, 0.62, 0.12], A: [s * 0.36, 0.52, 0.42], r: 0.16, ph: 0.5 } : { H: [s * 0.30, 0.58, 0.09], A: [s * 0.30, 0.14, 0.12] }), ...STAND.legs.slice(2)],
@@ -55,7 +55,7 @@ const raise = (L, R) => L && R ? {
   head: H([0, 1.24, 0.00], 0.4, 0.04, 0.12 * (R - L)) };
 const press = (L, R) => ({ ...stand(-0.4), th: -0.24, hip: [0, 0.80, -0.55],
   legs: [...both(s => (s > 0 ? L : R) ? { H: [s * 0.25, 0.44, 0.12], A: [s * (L && R ? 0.17 : 0.08), 0.14, 0.42], r: 0.16 } : { H: [s * 0.30, 0.44, 0.06], A: [s * 0.31, 0.14, 0.10] }), ...STAND.legs.slice(2)],
-  tail: [[0, 1.02, -0.84], [0, 1.26, -1.04], [0, 1.56, -1.08], [-0.08, 1.86, -0.96]], head: H([0, 0.90, 0.16], 0.4, 0.16, 0.05 * (L - R)) });
+  tail: [[0, 1.02, -0.84], [0, 1.26, -1.04], [0, 1.56, -1.08], [-0.08, 1.86, -0.96]], head: H([0, 0.90, 0.16], 0.4, 0.10, 0.05 * (L - R)) });
 const sleep = {
   th: -0.04, hip: [0.10, 0.36, -0.86], ground: true, soft: 0.12,
   legs: [...both(s => ({ H: [s * 0.25, 0.30, -0.15], A: [s * 0.30, 0.14, 0.42], r: 0.15 })), { H: [0.40, 0.26, -0.90], A: [0.55, 0.14, -0.50], r: 0.16 }, { H: [-0.30, 0.26, -0.90], A: [-0.45, 0.14, -0.55], r: 0.16 }],
@@ -72,7 +72,15 @@ const crouch = {
 const ball = {
   th: 0, hip: [0, 0.66, -0.12], ball: [0.62, 0.60, 0.62], ground: false, soft: 0.12,
   legs: [...both(s => ({ H: [s * 0.28, 0.45, 0.10], A: [s * 0.24, 0.24, 0.52], r: 0.15, ph: -0.2 })), ...both(s => ({ H: [s * 0.32, 0.30, -0.15], A: [s * 0.30, 0.06, 0.18], r: 0.16, ph: 0.3 }))],
-  thighs: [], tail: [[0, 0.62, -0.60], [0, 0.08, -0.72], [0.05, -0.16, -0.10], [0.08, 0.02, 0.44]], head: H([0, 0.55, 0.02], 0, 0.42, 0),
+  thighs: both(s => ({ c: [s * 0.2, 0.62, 0.10], r: [0.18, 0.24, 0.24] })), tail: [[0, 0.62, -0.60], [0, 0.08, -0.72], [0.05, -0.16, -0.10], [0.08, 0.02, 0.44]], head: H([0, 0.55, 0.02], 0, 0.42, 0),
+};
+
+// 縮成球的中途：蹲低、收腳、低頭，尾巴垂到後面再往下捲
+const tuck = {
+  th: 0.02, hip: [0, 0.70, -0.38], soft: 0.12,
+  legs: [...both(s => ({ H: [s * 0.29, 0.50, 0.09], A: [s * 0.27, 0.16, 0.34], r: 0.16 })), ...both(s => ({ H: [s * 0.31, 0.42, -0.46], A: [s * 0.31, 0.14, -0.16], r: 0.165 }))],
+  thighs: both(s => ({ c: [s * 0.26, 0.54, -0.32], r: [0.19, 0.27, 0.28] })),
+  tail: [[0, 0.80, -0.76], [0, 0.62, -1.16], [0.03, 0.22, -1.20], [0.05, 0.06, -0.80]], head: H([0, 0.84, 0.08], 0.2, 0.26),
 };
 
 // 兩個姿勢之間的過程
@@ -86,8 +94,8 @@ const bodies = [], frames = [], acts = {};
 const body = P => bodies.push(P) - 1, act = (name, list) => { acts[name] = { start: frames.length, count: list.length }; frames.push(...list); };
 // 方向：0 = 朝向觀眾，DIRS-1 = 背對觀眾，中間是面向左；右邊由程式左右翻轉
 const DIRS = 13, SIDE = 0.86, base = i => ({ body: i, head: bodies[i].head, eye: 'open', k: 50, x: 100, y: 153, yaw: SIDE, mid: 0.3 });
-const around = (name, list) => { // 同一組動作拍完一個方向再拍下一個
-  act(name, seq(DIRS).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => ({ ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw), pitch: f.head.pitch - (0.10 + 0.14 * max(0, cos(yaw))) * (1 - (f.lie || 0)) } })); }));
+const around = (name, list) => { // 同一組動作拍完一個方向再拍下一個；頭微微低下看著地上的點，正面少低一些才看得到臉
+  act(name, seq(DIRS).flatMap(d => { const yaw = d / (DIRS - 1) * PI; return list.map(f => ({ ...f, yaw, head: { ...f.head, yaw: (yaw > PI / 2 ? 0.55 : 0.36) * sin(yaw) * (1 - (f.curl || 0)), pitch: f.head.pitch + (0.20 - 0.12 * max(0, cos(yaw))) * (1 - (f.lie || 0)) * (1 - (f.curl || 0)) } })); }));
   acts[name].count = list.length; acts[name].dirs = DIRS;
 };
 const sits = seq(9).map(i => body(sit(swing(i, 9))));
@@ -103,14 +111,18 @@ for (const [n, l, r] of [['SwatL', 1, 0], ['SwatR', 0, 1], ['SwatB', 1, 1]]) {
   const S = stand(0), A = lift(l, r), B = raise(l, r), C = press(l, r); // 抬手 → 舉高 → 拍下 → 收回
   around(n, [[S, A, 0.6], [A, B, 0.25], [A, B, 0.65], [A, B, 1], [B, C, 0.35], [B, C, 0.75], [B, C, 1], [C, S, 0.25], [C, S, 0.5], [C, S, 0.75]].map(([a, b, t]) => base(body(between(a, b, t)))));
 }
-act('Dizzy', seq(16).map(i => { const a = i / 16 * 2 * PI, b = base(sits[4]); return { ...b, eye: 'dizzy', head: { ...b.head, roll: 0.16 * cos(a), pitch: 0.13 * sin(a) - 0.1 } }; }));
+act('Dizzy', seq(16).map(i => { const a = i / 16 * 2 * PI, b = base(sits[4]); return { ...b, eye: 'dizzy', head: { ...b.head, roll: 0.16 * cos(a), pitch: 0.13 * sin(a) + 0.05 } }; }));
 const ease = t => t * t * (3 - 2 * t);
 around('LieDown', seq(14).map(i => { // 坐 → 趴低 → 側躺，後半段閉上眼睛
   const t = (i + 1) / 15, P = t < 0.5 ? between(sit(0), crouch, ease(t * 2)) : between(crouch, sleep, ease(t * 2 - 1));
   return { ...base(body(P)), lie: ease(t), eye: t < 0.62 ? 'open' : 'closed' };
 }));
 around('Sleep', [{ ...base(body(sleep)), lie: 1, eye: 'closed' }]);
-const round = body(ball); act('Roll', seq(24).map(i => ({ ...base(round), eye: 'closed', k: 48, y: 158, mid: 0, spin: i / 24 * 2 * PI, about: [0, 0.80, 0.02] })));
+const round = body(ball); around('Roll', seq(24).map(i => ({ ...base(round), curl: 1, eye: 'closed', k: 48, y: 158, mid: 0, spin: i / 24 * 2 * PI, about: [0, 0.80, 0.02] })));
+around('Curl', seq(8).map(i => { // 站 → 蹲低 → 縮成球
+  const t = (i + 1) / 9, c = ease(t), P = { ...(t < 0.5 ? between(stand(0), tuck, t * 2) : between(tuck, ball, t * 2 - 1)), ball: ball.ball, curl: c };
+  return { ...base(body(P)), curl: c, eye: t < 0.5 ? 'open' : 'closed', k: 50 - 2 * c, y: 153 + 5 * c, mid: 0.3 * (1 - c) };
+}));
 
 if (!isMainThread) {
   for (const i of workerData) { const S = pose(bodies[i]); parentPort.postMessage({ i, m: mesh(S.body, [-1.0, -0.6, -2.0], [1.45, 2.15, 1.85], S.paint, S, CELL) }); }

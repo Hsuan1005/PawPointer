@@ -30,8 +30,24 @@ static class Check
             New(); b.Down(mx, my, k); var seen = new List<int>(); bool lines = false; Go(.38, i => { if (i == 4) b.Up(k); int g = Sprites.SlapFrame(b.Pose); if (seen.Count == 0 || seen[seen.Count - 1] != g) seen.Add(g); lines |= b.Pose.Hit > 0; });
             Is($"{name}：抬手、舉高、拍地、冒短線", b.Act == Act.Swat && b.Pose.Paw == k && seen.Count >= 8 && seen[seen.Count - 1] == 9 && lines, string.Join(">", seen)); Go(1); Is($"{name}拍完站好", b.Act == Act.Stand, b.Act);
         }
-        New(); b.Down(mx, my, 0); Go(1); Is("按住時手掌壓著點", b.Act == Act.Swat && Sprites.SlapFrame(b.Pose) == 6, b.Pose.Amount); b.Up(0); Go(.5); Is("放開後收手", b.Act == Act.Stand, b.Act);
-        New(); b.Wheel(-120); Go(.1); Is("滾輪往下翻滾", b.Act == Act.Roll && b.Pose.Angle > 0, b.Pose.Angle); New(); b.Wheel(120); Go(.1); Is("滾輪往上反方向翻滾", b.Pose.Angle < 0, b.Pose.Angle);
+        New(); b.Down(mx, my, 0); Go(1); Is("按住時手掌壓著點", b.Act == Act.Swat && Sprites.SlapFrame(b.Pose) == 6, b.Pose.Amount); b.Up(0); Go(1); Is("放開後收手", b.Act == Act.Stand, b.Act);
+        New(); b.Wheel(-120); Go(.4); Is("滾輪往下翻滾", b.Act == Act.Roll && b.Pose.Angle > 0, b.Pose.Angle); New(); b.Wheel(120); Go(.4); Is("滾輪往上反方向翻滾", b.Pose.Angle < 0, b.Pose.Angle);
+        foreach (var (name, wait, notches) in new[] { ("站著", 0.0, 1), ("站著連滾", 0.0, 6), ("坐著", 8.0, 1), ("睡著", 20.0, 1), ("來回滾", 0.0, -6) }) // 縮成球 → 滾 → 展開，每一格都接得上
+            foreach (int dir in new[] { -120, 120 })
+            {
+                New(); Go(wait); Pose was = b.Pose; double most = 0, turn = 0, round = 0; int cuts = 0; bool full = false;
+                double Ball(Pose p) => p.Act != Act.Roll ? 0 : p.Curl < 0 ? 1 : p.Curl;
+                for (int i = 0; i < 240; i++)
+                {
+                    if (i % 8 == 0 && i / 8 < Math.Abs(notches)) b.Wheel(notches < 0 && i / 8 % 3 == 2 ? -dir : dir);
+                    b.Step(dt, mx, my, 90, 0, 0, 1920, 1080); var p = b.Pose;
+                    most = Math.Max(most, Math.Abs(Ball(p) - Ball(was))); full |= Ball(p) == 1;
+                    double step = Math.IEEERemainder(p.Angle - was.Angle, 360); turn = Math.Max(turn, Math.Abs(step)); round += step;
+                    if (p.Act == Act.Roll != (was.Act == Act.Roll) && (p.Act == Act.Roll ? was : p).Act is not (Act.Stand or Act.Walk) || p.Act == Act.Roll && was.Act != Act.Roll && (was.Low >= 0 && was.Low > .2 || was.Lie >= 0)) cuts++;
+                    was = p;
+                }
+                Is($"{name}{(dir < 0 ? "往下" : "往上")}滾：頭尾都連得上", full && most < .13 && turn <= 15 && cuts == 0 && Math.Abs(Math.IEEERemainder(round, 360)) < .01 && b.Act == Act.Stand, $"縮放{most:0.00} 轉{turn:0}° 共{round:0}° 斷{cuts}");
+            }
         New(); var sitting = new List<int>(); Go(7, _ => { if (b.Pose.Low >= 0) { int f = Sprites.Wolf.Frame(b.Pose); if (!sitting.Contains(f)) sitting.Add(f); } }); Is("坐下有完整過程", sitting.Count == 5 && b.Act == Act.Sit, sitting.Count); sitting.Clear(); Go(.3, _ => { mx += 6; if (b.Pose.Low >= 0) sitting.Add(0); }); Is("站起來有過程", sitting.Count >= 5 && b.Act == Act.Walk, sitting.Count);
         New(); b.Down(mx, my, 0); Go(.3, _ => mx += 4); Is("拖曳時掌壓著點跟著走", b.Act == Act.Hold, b.Act); b.Up(0); Go(1); Is("放開恢復", b.Act == Act.Stand, b.Act);
         New(); Go(.9, i => mx += i / 6 % 2 == 0 ? 25 : -25); Is("搖晃頭暈", b.Act == Act.Dizzy, b.Act); Go(4); Is("頭暈會好", b.Act is Act.Stand or Act.Sit, b.Act);
@@ -46,8 +62,9 @@ static class Check
             b = new(); mx = 900; my = 500; Go(1); Go(.5, _ => { mx += vx * 11; my += vy * 11; });
             bool walk = b.Act == Act.Walk, faces = (vx == 0 || b.FaceRight == vx > 0) && (vy <= 0 || b.Turn < 1.4) && (vy >= 0 || b.Turn > 1.75);
             Go(1.5); var q = b.Pose; double sx = (q.DotX - 100) / 200, sy = ((q.DotY - 100) / 200 - Brain.Floor) / Brain.Flat, d = Math.Sqrt(sx * sx + sy * sy);
-            Is($"往{name}追：方向對，停下時點在前掌、不擋住點", walk && faces && Math.Abs(d - .21) < .05 && b.Turn < 1.95 && b.Act == Act.Stand, $"{b.Act} 面向{b.Turn:0.00} 距離{d:0.00}");
+            Is($"往{name}追：方向對，停在點旁邊", walk && faces && Math.Abs(d - b.Rest(b.Turn, 90)) < .06 && b.Turn < 1.95 && b.Act == Act.Stand, $"{b.Act} 面向{b.Turn:0.00} 距離{d:0.00}");
         }
+        Clear();
         foreach (int hz in new[] { 30, 144 }) { New(); for (int i = 0; i < hz * 4; i++) { if (i < hz) { mx += 700.0 / hz; my -= 300.0 / hz; } b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); } double hx = b.X, hy = b.Y; int acts = 0; for (int i = 0; i < hz * 3; i++) { b.Step(1.0 / hz, mx, my, 90, 0, 0, 1920, 1080); if (b.Act == Act.Walk) acts++; } Is($"{hz}Hz 停下後完全不抖", acts == 0 && Math.Abs(b.X - hx) + Math.Abs(b.Y - hy) < .5, acts); }
         foreach (int hz in new[] { 30, 60, 144 }) // 走 → 加速 → 跑 → 減速 → 站定，依序經過每一段，不會來回跳
         {
@@ -60,7 +77,7 @@ static class Check
                 int gait = b.Act != Act.Walk ? 4 : b.Pose.Run < .17 ? 0 : b.Pose.Run < .5 ? 1 : b.Pose.Run < .84 ? 2 : 3;
                 if (gaits.Count == 0 || gaits[gaits.Count - 1] != gait) gaits.Add(gait);
             }
-            Is($"{hz}Hz 由走到跑再慢下來", string.Join("", gaits).TrimStart('4') is "0123210" + "4" && Math.Abs(mx - b.X) < 30, $"{string.Join(">", gaits)} 最快 {fastest:0} px/s");
+            Is($"{hz}Hz 由走到跑再慢下來", string.Join("", gaits).TrimStart('4') is "0123210" + "4" && Math.Abs(mx - b.X) < 48, $"{string.Join(">", gaits)} 最快 {fastest:0} px/s");
         }
         New(); bool ran = false; Go(1.5, _ => { mx += 2; ran |= b.Running > 0; }); Is("鼠標慢慢移動時只用走的", !ran && b.Act == Act.Walk, b.Running);
         New(); double wasX = b.X, wasY = b.Y; Go(.5, i => mx += i % 2 == 0 ? 2 : -2); Is("鼠標小幅移動時不亂跑", Math.Abs(b.X - wasX) + Math.Abs(b.Y - wasY) < 6, $"{b.X - wasX:0.0}");
@@ -119,6 +136,38 @@ static class Check
         File.WriteAllText(file, o.ToString());
     }
 
+    // 真的把小狼畫出來，數一數有幾個像素蓋到鼠標圖案：八個方向、三種大小，追逐中、停下、坐下、睡著、拍完之後
+    static unsafe void Clear()
+    {
+        var r = new Gfx.Renderer(); string worst = "", why = "", slip = ""; int rest = 0, chase = 0, moving = 0, miss = 0;
+        foreach (int n in new[] { 60, 100, 180 })
+        {
+            var px = new uint[n * n];
+            foreach (int speed in new[] { 150, 400, 900 })
+            for (int dir = 0; dir < 8; dir++)
+            {
+                double vx = Math.Sin(dir * Math.PI / 4), vy = Math.Cos(dir * Math.PI / 4), mx = 960, my = 540; int covered = 0; var b = new Brain();
+                int Cover()
+                {
+                    fixed (uint* p = px) r.Draw(p, n, b.Pose, true, b.FaceRight);
+                    double cx = mx - b.X + n / 2.0, cy = my - b.Y + n / 2.0; int c = 0;
+                    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double ex = (x + .5 - cx) / 7.5, ey = (y + .5 - cy) / 6; if (ex * ex + ey * ey < 1 && px[y * n + x] >> 24 > 110) c++; }
+                    return c;
+                }
+                void Go(double sec, double v) { for (int i = 0; i < sec * 60; i++) { mx += vx * v / 60; my += vy * v / 60; b.Step(1 / 60.0, mx, my, n, 0, 0, 1920, 1080); if (v > 0 && i % 2 == 0) { moving++; if (Cover() > 3) { chase++; covered += 2; } } } }
+                void See(string when) { int c = Cover(); if (c > 0) { rest++; worst += $" {n}px方向{dir}{when}:{c}"; } }
+                Go(1, 0); Go(400.0 / speed, speed); if (covered > 15) why += $" {n}px方向{dir}速度{speed}:{covered}格";
+                Go(1.5, 0); See("站"); if (speed != 400) continue;
+                b.Down(mx, my, 2); for (int i = 0; i < 9; i++) b.Step(1 / 60.0, mx, my, n, 0, 0, 1920, 1080);
+                double sx = (mx - b.X) / n, sy = ((my - b.Y) / n - Brain.Floor) / Brain.Flat; if (Math.Abs(Math.Sqrt(sx * sx + sy * sy) - Brain.Reach) > .05) { miss++; slip += $" {n}px方向{dir} 差{sx:0.00},{sy:0.00} {b.Act}"; }
+                b.Up(2); Go(1.5, 0); See("拍完"); Go(6, 0); See("坐"); Go(14, 0); if (b.Act != Act.Sleep) worst += " 沒睡"; See("睡");
+            }
+        }
+        Is("停下、坐下、睡著、拍完都不遮住鼠標", rest == 0 && worst == "", $"{rest}次{worst}");
+        Is("點擊時手掌仍拍在點上", miss == 0, slip);
+        Is("追逐時最多只在起步擦過鼠標，不會一路遮住", why == "", $"{chase}/{moving}格{why}");
+    }
+
     // 鼠標圖案：畫在灰底上確認中間是深色、外圈是白邊、四角透明(不會真的換掉鼠標)
     static unsafe void Markers()
     {
@@ -163,6 +212,12 @@ static class Check
                 fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
                 for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (!few2.Contains($"跑{run}:{i}")) few2.Add($"跑{run}:{i}"); break; }
             }
+        for (int i = 0; i < 13 * 32; i++) // 縮成球與翻滾，各方向都要在畫布內
+        {
+            int v = i % 32; double turn = i / 32 * Math.PI / 12; var pose = v < 8 ? new Pose(Act.Roll, 0, Turn: turn, Curl: (v + .5) / 8) : new Pose(Act.Roll, 0, Angle: (v - 7.5) * 15, Turn: turn);
+            fixed (uint* p = px) r.Draw(p, n, pose, true, false, false);
+            for (int k = 0; k < n; k++) if ((px[k] | px[k * n] | px[k * n + n - 1] | px[(n - 1) * n + k]) >> 24 > 60) { edge++; if (few2.Count < 9) few2.Add($"滾{i / 32}:{v}"); break; }
+        }
         foreach (bool lying in new[] { false, true }) // 坐下與躺下的過程，各方向都要在畫布內
             for (int i = 0; i < 13 * 14; i++)
             {

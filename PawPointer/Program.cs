@@ -48,7 +48,7 @@ public static class Program
     {
         const int c = 130, w = 14;
         Func<double, Pose>[] rows = [q => new(Act.Walk, 1, q * 2 * Math.PI), q => new(Act.Walk, 1, q * 2 * Math.PI, 0, 0, q * Math.PI), q => new(Act.Walk, 1, q * 4 * Math.PI, Turn: 1.2, Run: q), q => new(Act.Walk, 1, q * 2 * Math.PI, Turn: 1.2, Run: 1), q => new(Act.Walk, 1, q * 2 * Math.PI, Turn: 2.3, Run: 1), q => new(Act.Stand, q * 3.5), q => new(Act.Sit, 0, Low: q), q => new(Act.Sit, q * 3.5),
-            q => Slap(q, 0), q => Slap(q, 1), q => Slap(q, 2), q => new(Act.Roll, 1, 0, 0, q * 360), q => new(Act.Dizzy, q), q => new(Act.Sleep, 0, Lie: q), q => new(Act.Sleep, 0, Turn: 2.2, Lie: q), q => new(Act.Sleep, q * 6), q => new(Act.Sleep, 4, Turn: q * Math.PI)];
+            q => Slap(q, 0), q => Slap(q, 1), q => Slap(q, 2), q => new(Act.Roll, 1, Curl: q), q => new(Act.Roll, 1, Turn: 2.3, Curl: q), q => new(Act.Roll, 1, 0, 0, q * 360), q => new(Act.Roll, 1, 0, 0, q * 360, 2.3), q => new(Act.Dizzy, q), q => new(Act.Sleep, 0, Lie: q), q => new(Act.Sleep, 0, Turn: 2.2, Lie: q), q => new(Act.Sleep, q * 6), q => new(Act.Sleep, 4, Turn: q * Math.PI)];
         static Pose Slap(double q, int paw) { double h = (q * Brain.SlapTime - Brain.Contact) / .2; return new(Act.Swat, 1, 0, q, 0, .86, paw, h is > 0 and < 1 ? h : 0); }
         using var sheet = new System.Drawing.Bitmap(c * w, c * rows.Length);
         using var g = System.Drawing.Graphics.FromImage(sheet);

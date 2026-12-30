@@ -43,7 +43,7 @@ else:
     sheet.save('dist/actions.png'); print('frames',len(shown))
     if len(shown)==len(fr):
         blobs=[]; table=[]
-        for a in ['Sit','Walk','Stand','SwatL','SwatR','SwatB','Roll','Dizzy','Sleep','Blink','StandBlink','SitDown','LieDown','Jog1','Jog2','Run']:
+        for a in ['Sit','Walk','Stand','SwatL','SwatR','SwatB','Roll','Dizzy','Sleep','Blink','StandBlink','SitDown','LieDown','Jog1','Jog2','Run','Curl']:
             v=acts[a]; table.append((len(blobs),v['count'],v.get('dirs',1))); blobs+=[f[0] for f in fr[v['start']:v['start']+v['count']*v.get('dirs',1)]]
         head=struct.pack('<i',len(blobs))+b''.join(struct.pack('<iii',*t) for t in table); pos=len(head)+4*(len(blobs)+1); off=[]
         for b in blobs: off.append(pos); pos+=len(b)

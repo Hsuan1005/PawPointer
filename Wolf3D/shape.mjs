@@ -106,12 +106,13 @@ function pose(P) {
   const legs = p => Math.min(...P.legs.map(L => limb(p, L)));
   const body = p => {
     const o = local(p), a = abs(o); let d;
-    if (P.ball) d = ell(o, [0, 0.77, -0.30], P.ball);
-    else {
+    const curl = P.ball ? P.curl ?? 1 : 0; // 0 = 平常的身體，1 = 縮成球，中間是過程
+    if (curl < 1) {
       d = cone([a[0] / 1.2, a[1], a[2]], [0, 0.775, 0.045], [0, 0.77, -0.55], 0.425, 0.42);
       d = smin(d, ell(a, [0, 1.0, 0.09], [0.41, 0.26, 0.375]), 0.10); // 脖子
       d = smin(d, ell(a, [0, 0.60, -0.33], [0.36, 0.28, 0.42]), 0.10); // 肚子微微下垂
     }
+    if (curl) { const e = ell(o, [0, 0.77, -0.30], P.ball); d = curl < 1 ? mix(d, e, curl) : e; }
     for (const t of P.thighs) { const [y, z] = pit(p[1] - t.c[1], p[2] - t.c[2], t.ph || 0); d = smin(d, ell([p[0] - t.c[0], y, z], [0, 0, 0], t.r), 0.12); }
     for (const L of P.legs) d = smin(d, limb(p, L), P.soft || 0.13);
     d = smin(d, tail(p).d, 0.035);
@@ -223,7 +224,7 @@ const eyes = [], lights = [];
 if (isMainThread) for (const s of [1, -1]) {
   eyes.push(decal(s, 0, 0, 0.164, 0.163, 0.003, 'black'));            // 深色眼線
   eyes.push(decal(s, 0, 0, 0.157, 0.156, 0.008, 'gold'));
-  eyes.push(decal(s, s * -0.027, 0.004, 0.133, 0.139, 0.013, 'black'));
+  eyes.push(decal(s, s * -0.024, -0.016, 0.128, 0.132, 0.013, 'black')); // 瞳孔偏下，看著地上的點
   lights.push(decal(s, s * -0.027 - 0.046, 0.058, 0.036, 0.038, 0.018, 'white', 0.004));
 }
 const noseF = p => smin(ell(p, [0, 1.424, 0.944], [0.127, 0.066, 0.074]), ell(p, [0, 1.388, 0.938], [0.078, 0.057, 0.066]), 0.05);

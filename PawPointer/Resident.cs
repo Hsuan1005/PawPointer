@@ -107,6 +107,7 @@ public static unsafe class Resident
         if (ShouldHide(shown, !shown && (ci.Flags == 2 || Fullscreen(mi.Monitor)), dt, ref hiddenFor)) { Hide(); fast = false; return; }
         GetDpiForMonitor(mon, 0, out uint dpi, out _);
         int s = (int)(cfg.Size * dpi / 96);
+        brain.Mark = (cfg.Marker == Marker.Original ? 16 : 8.5) * dpi / 96; // 原本的箭頭往右下延伸，要留多一點
         brain.Step(dt, ci.Pos.X, ci.Pos.Y, s, mi.Monitor.L, mi.Monitor.T, mi.Monitor.R, mi.Monitor.B);
         var act = brain.Act;
         fast = act is not (Act.Stand or Act.Sit or Act.Sleep) || brain.Pose.Low >= 0 || brain.Pose.Lie >= 0;
