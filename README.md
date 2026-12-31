@@ -63,9 +63,17 @@ dotnet build -c Release
 
 ## 發布
 
-每次上傳程式碼，GitHub 會自動建置、檢查(`.github/`)，通過後放到測試版，開啟「也收測試版」的電腦半小時內會更新。
+在自己的 Windows 電腦上執行，需要 PowerShell 7，並且 Git 已經用專案擁有者的帳號登入 GitHub：
 
-要發布正式版：把 `PawPointer.csproj` 的 `Version` 加大、改好 `RELEASE.md` 的說明，再合併到 `main`。
+```powershell
+pwsh ./publish.ps1 測試版
+pwsh ./publish.ps1 正式版
+```
+
+依序建置、跑全部檢查、用舊版實際更新一次，都通過才會上傳，最後再從網站下載回來核對。任何一項沒過就停止。加上 `-試跑` 只做到上傳之前。檢查用的程式和平常使用的互不影響，不必先關掉。
+
+- **測試版**：放到 `test` 發布頁，勾了「也收測試版」的電腦半小時內會更新。
+- **正式版**：先把 `PawPointer.csproj` 的 `Version` 加大、改好 `RELEASE.md` 的說明，並推到 `main`。所有開著自動更新的電腦都會換上，測試版也會一起更新。
 
 ## 重新產生動作圖
 
@@ -99,3 +107,4 @@ cp dist/wolf.sprites ../PawPointer/animals/
 
 - `PawPointer/`：程式本體（C#、.NET Framework 4.8）
 - `Wolf3D/`：動物的 3D 模型、公版動作，以及拍成動作圖的工具
+- `publish.ps1`：檢查並發布測試版或正式版
