@@ -56,10 +56,10 @@ public partial class MainWindow : Window
 
     public static void Open()
     {
-        using var mutex = new Mutex(true, "PawPointer.Settings", out bool first);
+        using var mutex = new Mutex(true, Names.Settings, out bool first);
         if (!first)
         {
-            nint w = Native.FindWindow(null, "爪爪鼠標設定");
+            nint w = Native.FindWindow(null, Names.Title);
             if (w != 0) { Native.ShowWindow(w, 9); Native.SetForegroundWindow(w); }
             return;
         }
@@ -72,7 +72,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent();
+        InitializeComponent(); Title = Names.Title;
         foreach (var a in Animal.All)
         {
             var box = new StackPanel(); // 名稱在下、坐著的樣子在上

@@ -22,7 +22,7 @@ public static class Program
             case "--bench": Check.Bench(args[1], args.Length > 2); return;
             case "--check": RunCheck(args[1], args.Length > 2 ? args[2] : ""); return;
         }
-        using var mutex = new Mutex(true, "PawPointer.Single", out bool first);
+        using var mutex = new Mutex(true, Names.Single, out bool first);
         if (args.Length == 0) Launch("--settings"); // --tray：安靜啟動，不開設定視窗
         if (!first) return; // 已在執行：只要打開設定視窗
         Store.Tidy();

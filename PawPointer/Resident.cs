@@ -7,7 +7,7 @@ namespace PawPointer;
 /// 常駐部分：跟隨滑鼠的透明視窗、系統匣圖示、快速鍵。不可使用任何 WPF 型別，否則記憶體會大增。
 public static unsafe class Resident
 {
-    public const string ClassName = "PawPointer.Pet";
+    public static readonly string ClassName = Names.Pet;
     // 設定視窗傳來的訊息
     public const uint MsgReload = 0x8001, MsgToggle = 0x8002, MsgQuit = 0x8003, MsgState = 0x8004;
     const uint MsgTray = 0x800A;
@@ -52,7 +52,7 @@ public static unsafe class Resident
     public static void Run(bool start)
     {
         Create();
-        hotkey = RegisterHotKey(hwnd, 1, 0x4003, 'P'); // Ctrl+Alt+P
+        hotkey = !Names.Test && RegisterHotKey(hwnd, 1, 0x4003, 'P'); // Ctrl+Alt+P
         Reload(); Tray(0); Switch(start); trimAt = clock.Elapsed.TotalSeconds + 4;
         try { Loop(double.MaxValue); }
         finally { Tray(2); UnregisterHotKey(hwnd, 1); Free(); }
@@ -226,7 +226,7 @@ public static unsafe class Resident
             GetCursorInfo(ref ci);
             brain.Down(ci.Pos.X, ci.Pos.Y, i);
         }
-        if ((b & 0x400) != 0) brain.Wheel(r.Mouse.Data);
+        if ((b & 0x400) != 0 && (r.Mouse.Data != 0 || testing)) brain.Wheel(r.Mouse.Data); // 檢查時送的是滾動量 0 的事件，平常使用的那份不理會
     }
 
     static POINT Cursor()
@@ -239,6 +239,7 @@ public static unsafe class Resident
 
     static void Tray(int action)
     {
+        if (Names.Test) return;
         var d = new NOTIFYICONDATA { Size = Marshal.SizeOf<NOTIFYICONDATA>(), H = hwnd, Id = 1, Flags = 7, Callback = MsgTray, Tip = "爪爪鼠標", Icon = LoadIcon(GetModuleHandle(null), 32512) };
         ShellNotifyIcon(action, ref d);
     }

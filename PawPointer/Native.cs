@@ -98,12 +98,12 @@ public static class SystemCursor
 {
     const uint Arrow = 32512, Wait = 32514, Hand = 32649, AppStarting = 32650;
 
-    public static void Restore() => Native.Reload();
+    public static void Restore() { if (!Names.Test) Native.Reload(); }
 
     public static void Apply(Marker m)
     {
         Restore();
-        if (m == Marker.Original) return;
+        if (m == Marker.Original || Names.Test) return;
         // 文字輸入與調整大小的鼠標保留原樣，因為它們的形狀本身就是提示
         var normal = Draw(m, 1, out int n); var hand = Draw(m, 1.35, out _);
         Native.Apply(normal, n, Arrow); Native.Apply(normal, n, AppStarting); Native.Apply(normal, n, Wait);

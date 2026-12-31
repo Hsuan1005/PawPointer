@@ -23,6 +23,7 @@
     <EmbeddedResource Include="obj/animals.txt" LogicalName="animals.txt" />
     <EmbeddedResource Include="animals/*.png" LogicalName="%(Filename)%(Extension)" />
     <AssemblyMetadata Include="Build" Value="$(Build)" />
+    <AssemblyMetadata Include="Site" Value="$(Site)" Condition="'$(Site)' != ''" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
   <!-- 算出每隻動物的圖的雜湊值，寫成清單 -->

@@ -5,7 +5,7 @@ namespace PawPointer;
 /// 從 GitHub 下載。只在短暫執行的獨立程序裡使用，常駐程式不載入網路功能
 public static class Download
 {
-    public static string Site = "https://github.com/Hsuan1005/PawPointer/releases/"; // 檢查時換成本機資料夾
+    public static string Site = Update.Text("Site") ?? "https://github.com/Hsuan1005/PawPointer/releases/"; // 檢查時換成本機資料夾；建置時填的 Site 只用在發布前試更新的那份「舊版」
 
     /// 連不上、寫不進去、內容不對都算下載失敗，之後再試
     public static bool Failed(Exception e) => e is WebException or IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException;

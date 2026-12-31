@@ -12,7 +12,8 @@ public static class Update
     public static readonly long Build = Meta("Build");
     public static string Version => typeof(Update).Assembly.GetName().Version.ToString(3) + (Build == 0 ? "（自行建置）" : $"（{Build}）");
     static string Me => typeof(Update).Assembly.Location;
-    static long Meta(string key) { foreach (var a in typeof(Update).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()) if (a.Key == key && long.TryParse(a.Value, out long v)) return v; return 0; }
+    static long Meta(string key) => long.TryParse(Text(key), out long v) ? v : 0;
+    public static string? Text(string key) { foreach (var a in typeof(Update).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()) if (a.Key == key) return a.Value; return null; }
 
     /// 新版的說明檔：第一行「build 建置時間」、第二行「exe 雜湊值」，其餘和 animals.txt 相同
     public static (long Build, string Exe, Dictionary<string, string> Animals)? Read(string text)
@@ -48,9 +49,9 @@ public static class Update
     /// asked：使用者自己按的，設定視窗開著也照樣更新，更新後再打開
     public static int Run(bool asked)
     {
-        using var one = new Mutex(true, "PawPointer.Update", out bool first); if (!first) return Busy;
+        using var one = new Mutex(true, Names.Update, out bool first); if (!first) return Busy;
         var cfg = Settings.Load(); if (Build == 0) return Latest;
-        nint window = Native.FindWindow(null, "爪爪鼠標設定"); if (window != 0 && !asked) return Busy;
+        nint window = Native.FindWindow(null, Names.Title); if (window != 0 && !asked) return Busy;
         try
         {
             string fresh = Me.Replace(".exe", ".new.exe");
