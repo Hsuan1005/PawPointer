@@ -4,8 +4,6 @@
 
 ![波萬的動作](docs/preview.png)
 
-靈感來自 [Cat Cursor](https://www.catcursor.space/)，程式與動物模型都是另外製作的。
-
 ## 動物會做什麼
 
 在設定裡可以選兩種玩法。
