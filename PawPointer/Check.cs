@@ -17,10 +17,11 @@ static class Check
     static readonly StringWriter log = new();
     static void Is(string name, bool ok, object? got = null) { if (!ok) failed++; log.WriteLine($"{(ok ? "PASS" : "FAIL")} {name} {got}"); }
 
-    /// part：空白 = 全部；main = 和動物無關的；動物代號 = 只檢查那隻的圖。分開才能同時跑
+    /// part：空白 = 全部；main = 和動物無關的；story = Storybook；動物代號 = 只檢查那隻的圖。分開才能同時跑
     public static int Run(string png, string part = "")
     {
         foreach (var a in Animal.All) if (part == "" || part == a.Id) { Faints(a); Rise(a); Sprite(a); Smooth(a); Tail(a); Tricks(a); }
+        if (part is "" or "story") Stories(png);
         if (part is not ("" or "main")) { File.WriteAllText(png + ".txt", log.ToString()); return failed; }
         const double dt = 1 / 60.0;
         Brain b = null!; double mx = 500, my = 500;
@@ -120,6 +121,7 @@ static class Check
         bool wpf = Array.Exists(AppDomain.CurrentDomain.GetAssemblies(), x => x.GetName().Name is "PresentationCore" or "PresentationFramework" or "WindowsBase" or "System.Drawing");
         Is("常駐部分沒有載入 WPF 與 GDI+", !wpf);
         log.WriteLine($"INFO CPU：單一核心的 {(me.TotalProcessorTime - c0).TotalSeconds / sw.Elapsed.TotalSeconds * 100:0.0}% ({Resident.CurrentAct})，工作集 {me.WorkingSet64 / 1048576.0:0.0} MB，私有 {me.PrivateMemorySize64 / 1048576.0:0.0} MB");
+        log.WriteLine("INFO 版別：" + Edition.Name);
         FreeWindow();
         Resident.EndTest(); mine.Save();
         Updates(); Shaking(); Woozy(); Rolling(); Follow();
@@ -312,21 +314,23 @@ static class Check
         string root = Store.Root, site = Download.Site, tmp = Path.Combine(Path.GetTempPath(), "PawPointer.Check" + Process.GetCurrentProcess().Id), web = Path.Combine(tmp, "web"), app = Path.Combine(tmp, "app");
         try
         {
-            foreach (var d in new[] { "download/test", "download/animals", "latest/download" }) Directory.CreateDirectory(Path.Combine(web, d)); Directory.CreateDirectory(app);
+            foreach (var d in new[] { "download/dev", "download/animals", "latest/download" }) Directory.CreateDirectory(Path.Combine(web, d)); Directory.CreateDirectory(app);
             Download.Site = new Uri(web + Path.DirectorySeparatorChar).AbsoluteUri; Store.Root = app; string At(string f) => Path.Combine(web, f); string exe = Path.Combine(app, "PawPointer.exe"), fresh = Path.Combine(app, "PawPointer.new.exe");
-            File.WriteAllText(exe, "舊版"); File.WriteAllText(At("download/test/PawPointer.exe"), "新版"); File.WriteAllText(At("pic"), new string('圖', 9999)); string pic = Download.HashOf(At("pic")), ok = Download.HashOf(At("download/test/PawPointer.exe")), file = Store.PathOf("wolf", pic);
+            File.WriteAllText(exe, "舊版"); File.WriteAllText(At("download/dev/PawPointer.exe"), "新版"); File.WriteAllText(At("pic"), new string('圖', 9999)); string pic = Download.HashOf(At("pic")), ok = Download.HashOf(At("download/dev/PawPointer.exe")), file = Store.PathOf("wolf", pic);
             File.Copy(At("pic"), At("download/animals/" + Store.Name("wolf", pic)));
-            void Manifest(long build, string hash) => File.WriteAllText(At("download/test/manifest.txt"), $"build {build}\nexe {hash}\nwolf {pic}\n");
+            void Manifest(long build, string hash) => File.WriteAllText(At("download/dev/manifest.txt"), $"build {build}\nexe {hash}\nwolf {pic}\n");
             bool Throws(Action a) { try { a(); return false; } catch (Exception e) when (Download.Failed(e)) { return true; } }
             Manifest(5, ok); Is("沒有更新的版本時不動作", !Update.Prepare(5, true, ["wolf"], fresh) && !Update.Prepare(9, true, ["wolf"], fresh) && !File.Exists(fresh));
             Is("新版和目前動物的新圖一起下載", Update.Prepare(4, true, ["wolf"], fresh) && File.ReadAllText(fresh) == "新版" && Download.HashOf(file) == pic && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 1);
             File.WriteAllText(At("pic2"), new string('狗', 999)); string pic2 = Download.HashOf(At("pic2")), file2 = Store.PathOf("dog", pic2), was = Store.PathOf(Animal.All[1]); File.Copy(At("pic2"), At("download/animals/" + Store.Name("dog", pic2))); File.WriteAllText(was, "舊圖");
-            File.AppendAllText(At("download/test/manifest.txt"), $"dog {pic2}\nshiba {pic2}\n"); Is("已接來的動物都一起更新，沒接來的不下載", Store.Here().SequenceEqual(["wolf", "dog"]) && Update.Prepare(4, true, Store.Here(), fresh) && Download.HashOf(file2) == pic2 && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 3); File.Delete(was); File.Delete(file2);
+            File.AppendAllText(At("download/dev/manifest.txt"), $"dog {pic2}\nshiba {pic2}\n"); Is("已接來的動物都一起更新，沒接來的不下載", Store.Here().SequenceEqual(["wolf", "dog"]) && Update.Prepare(4, true, Store.Here(), fresh) && Download.HashOf(file2) == pic2 && Directory.GetFiles(Path.GetDirectoryName(file)!).Length == 3); File.Delete(was); File.Delete(file2);
             Update.Swap(exe, fresh); string old = Path.Combine(app, "PawPointer.old.exe"); Is("換上新版，舊版改名留著", File.ReadAllText(exe) == "新版" && File.ReadAllText(old) == "舊版" && !File.Exists(fresh));
             Is("換不成時改回原本的程式", Throws(() => Update.Swap(exe, fresh)) && File.ReadAllText(exe) == "新版");
             Manifest(6, pic); Is("內容和說明檔不符的程式不會換上", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)) && !File.Exists(fresh));
-            File.WriteAllText(At("download/test/manifest.txt"), "<html>登入</html>"); Is("連到登入頁之類的假網頁時不更新", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
-            File.Delete(At("download/test/manifest.txt")); Is("連不上時算失敗，之後再試", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
+            File.WriteAllText(At("download/dev/manifest.txt"), "<html>登入</html>"); Is("連到登入頁之類的假網頁時不更新", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
+            File.Delete(At("download/dev/manifest.txt")); Is("連不上時算失敗，之後再試", Throws(() => Update.Prepare(5, true, ["wolf"], fresh)));
+            Manifest(9, ok); File.WriteAllText(At("latest/download/manifest.txt"), $"build 5\nexe {ok}\nwolf {pic}\n"); File.Copy(At("download/dev/PawPointer.exe"), At("latest/download/PawPointer.exe"));
+            Is("正式版只看得到正式版的更新，收不到測試版", !Update.Prepare(5, false, ["wolf"], fresh) && !File.Exists(fresh) && Update.Prepare(4, false, ["wolf"], fresh)); File.Delete(fresh);
             string mine = Path.Combine(app, "animals", "我的檔案.sprites"), part = Store.PathOf(Animal.All[0]) + ".100.part"; File.WriteAllText(mine, ""); File.WriteAllText(part, new string('x', 25)); double half = Store.Progress(Animal.All[0]); Store.Tidy();
             Is("用不到的舊圖和舊程式會清掉，不碰別的檔案", !File.Exists(file) && !File.Exists(Path.Combine(app, "PawPointer.old.exe")) && File.Exists(mine) && File.Exists(part) && File.Exists(exe)); Is("看得到下載進度", half == .25, half);
         }
@@ -734,7 +738,34 @@ static class Check
         finally { w?.Close(); Store.Root = root; keep.Save(); try { Directory.Delete(tmp, true); } catch (IOException) { } }
     }
 
-    static void Shot(MainWindow w, string png)
+    // 每隻動物把每個示範都演兩輪：該出現的動作要出現，做完站好才輪到下一次；再真的按過每個按鈕
+    static void Stories(string png)
+    {
+        foreach (var a in Animal.All)
+        {
+            string bad = ""; using var art = new Sprites(a); var list = Story.For(art);
+            foreach (var s in list)
+            {
+                var g = new Stage(s, art); var seen = new[] { false, false }; double ready = 0, run = 0; bool sick = false; string acts = ""; Act was = Act.Stand;
+                while (g.Rounds < 2 && g.T < 20)
+                {
+                    g.Step(1 / 60.0); if (g.Rounds > 1) break; var p = g.Pet.Pose; seen[g.Rounds] |= p.Act == s.Shows; run = Math.Max(run, p.Run); sick |= p.Stars > 0; if (p.Act != was) acts += $" {g.T:0.0}{was = p.Act}";
+                    ready = Math.Max(ready, g.T);
+                }
+                if (!seen[0] || !seen[1] || g.Rounds < 2 || run == 1 != (s.Name == "跑步") || sick != s.Name.Contains("頭暈")) bad += $" {s.Name}(出現{seen[0]}{seen[1]} 一輪{ready:0.0}秒 跑{run:0.0} 星{sick}{acts})";
+            }
+            Is($"Storybook：{a.Name}的 {list.Length} 個動作都會重複示範", bad == "", bad);
+        }
+        void Click(System.Windows.Controls.Button b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); void Pick(System.Windows.Controls.Panel p, int i) { ((System.Windows.Controls.RadioButton)p.Children[i]).IsChecked = true; Wait(.05); }
+        var w = new StoryWindow { ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000 }; w.Show(); Wait(.2);
+        Pick(w.pets, 1); var names = new List<string>(); for (int i = 0; i < w.list.Length; i++) { names.Add(w.name.Text); Click(w.next); } bool round = w.at == 0 && names.Distinct().Count() == Story.All.Length; Click(w.back); round &= w.at == w.list.Length - 1; Is("Storybook：左右箭頭換動作，頭尾相接", round, names.Count);
+        Pick(w.pets, 0); Is("Storybook：換動物後只列出牠會的動作", w.view.Animal == Animal.All[0] && w.list.Length < Story.All.Length && w.name.Text == w.list[w.at].Name, w.list.Length);
+        Pick(w.pets, 1); foreach (var (story, at, file) in new[] { ("走路", 2.5, "walk"), ("左掌拍地", .56, "swat"), ("咬鼠標", 4.2, "bite"), ("被抱起來", 1.6, "carry"), ("頭暈", 5.0, "dizzy") })
+        { while (w.name.Text != story) Click(w.next); while (w.stage!.T < at) w.Tick(1 / 60.0); w.UpdateLayout(); Shot(w, png.Replace(".png", $".story-{file}.png")); }
+        Pick(w.kinds, 1); Is("Storybook：還沒推出的分類有說明，箭頭不能按", w.soon.Text.Contains("貓") && w.pets.Children.Count == 0 && !w.next.IsEnabled && !w.view.IsVisible); Shot(w, png.Replace(".png", ".story-cat.png")); Pick(w.kinds, 0); Is("Storybook：切回來繼續示範", w.stage != null && w.view.IsVisible && w.next.IsEnabled); w.Close();
+    }
+
+    static void Shot(Window w, string png)
     {
         var root = (FrameworkElement)w.Content;
         var v = new DrawingVisual();

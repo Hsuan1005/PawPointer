@@ -53,9 +53,10 @@ public static unsafe class Resident
     {
         Create();
         hotkey = !Names.Test && RegisterHotKey(hwnd, 1, 0x4003, 'P'); // Ctrl+Alt+P
+        bool story = !Edition.Formal && !Names.Test && RegisterHotKey(hwnd, 2, 0x4003, 'S'); // Ctrl+Alt+S：Storybook
         Reload(); Tray(0); Switch(start); trimAt = clock.Elapsed.TotalSeconds + 4;
         try { Loop(double.MaxValue); }
-        finally { Tray(2); UnregisterHotKey(hwnd, 1); Free(); }
+        finally { Tray(2); UnregisterHotKey(hwnd, 1); if (story) UnregisterHotKey(hwnd, 2); Free(); }
     }
 
     /// 自我檢查用：只顯示動物，不換鼠標
@@ -105,7 +106,7 @@ public static unsafe class Resident
     {
         if (testing) return;
         if (now > nextFetch) { nextFetch = now + 300; if (!cfg.Fresh && !Store.Has(cfg.Animal)) Fetch(); }
-        if (now > nextUpdate) { nextUpdate = now + (cfg.Test ? 1800 : 21600); if (cfg.Update) Program.Launch("--update"); }
+        if (now > nextUpdate) { nextUpdate = now + (Edition.Formal ? 21600 : 1800); if (cfg.Update) Program.Launch("--update"); }
     }
 
     static void ApplyCursor() { if (testing) return; if (cfg.Free || art == null) SystemCursor.Restore(); else SystemCursor.Apply(cfg.Marker); }
@@ -198,7 +199,7 @@ public static unsafe class Resident
             case 0x0215: brain.Release(); break; // 被其他視窗搶走滑鼠
             case 0x0205: Menu(); return 0;
             case 0x020A: if (cfg.Free) { brain.Wheel((short)(w >> 16)); fast = true; } return 0;
-            case 0x0312: Switch(!on); return 0; // WM_HOTKEY
+            case 0x0312: if (w == 2) OpenStory(); else Switch(!on); return 0; // WM_HOTKEY
             case 0x007E: if (on) ApplyCursor(); break; // WM_DISPLAYCHANGE
             case MsgReload: Reload(); return 0;
             case MsgToggle: Switch(!on); return 0;
@@ -247,14 +248,15 @@ public static unsafe class Resident
     static void Menu()
     {
         nint m = CreatePopupMenu();
-        AppendMenu(m, 0, 1, "開啟設定"); AppendMenu(m, 0, 4, cfg.Free ? "跟著鼠標" : "自由走動"); AppendMenu(m, 0, 2, on ? "暫停" : "開始"); AppendMenu(m, 0, 3, "結束");
+        AppendMenu(m, 0, 1, "開啟設定"); if (!Edition.Formal) AppendMenu(m, 0, 5, "Storybook\tCtrl+Alt+S"); AppendMenu(m, 0, 4, cfg.Free ? "跟著鼠標" : "自由走動"); AppendMenu(m, 0, 2, on ? "暫停" : "開始"); AppendMenu(m, 0, 3, "結束");
         var ci = new CURSORINFO { Size = sizeof(CURSORINFO) }; GetCursorInfo(ref ci);
         SetForegroundWindow(hwnd);
         int id = TrackPopupMenu(m, 0x100, ci.Pos.X, ci.Pos.Y, 0, hwnd, 0);
         DestroyMenu(m);
-        if (id == 1) OpenSettings(); else if (id == 2) Switch(!on); else if (id == 3) Quit(); else if (id == 4) { var c = Settings.Load(); c.Free = !cfg.Free; c.Save(); Reload(); }
+        if (id == 1) OpenSettings(); else if (id == 5) OpenStory(); else if (id == 2) Switch(!on); else if (id == 3) Quit(); else if (id == 4) { var c = Settings.Load(); c.Free = !cfg.Free; c.Save(); Reload(); }
     }
 
     public static nint Window => hwnd; public static Brain Pet => brain; // 檢查用
+    static void OpenStory() { if (Edition.Formal) return; AllowSetForegroundWindow(-1); Program.Launch("--story"); } // 讓新視窗可以出現在最前面
     public static void OpenSettings() => Program.Launch("--settings");
 }

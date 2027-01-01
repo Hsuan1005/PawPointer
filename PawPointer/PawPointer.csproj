@@ -13,6 +13,8 @@
     <Version>1.7.0</Version>
     <!-- 自動建置時填入建置時間(yyyyMMddHHmm)；0 = 自行建置，不會自動更新 -->
     <Build Condition="'$(Build)' == ''">0</Build>
+    <!-- 發布正式版時填 true：只收正式版的更新，也沒有測試功能(見 Globals.cs 的 Edition) -->
+    <DefineConstants Condition="'$(Formal)' == 'true'">$(DefineConstants);FORMAL</DefineConstants>
     <StartupObject>PawPointer.Program</StartupObject>
     <DebugType>none</DebugType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

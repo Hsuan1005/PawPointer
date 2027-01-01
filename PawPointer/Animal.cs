@@ -1,8 +1,10 @@
 namespace PawPointer;
 
 /// 可以選的動物。新增一種：把 Wolf3D 產生的 <代號>.sprites 放進 animals 資料夾、用 --thumbs 產生小圖，再到這裡加一行(圖檔大小以 MB 計，檢查時會核對)，設定畫面就會出現
-public record Animal(string Id, string Name, int MB, string Intro)
+public record Animal(string Id, string Name, int MB, string Intro, string Kind = "狗")
 {
+    /// Storybook 的分類；還沒有動物的分類會顯示尚未推出
+    public static readonly string[] Kinds = ["狗", "貓", "兔子"];
     public static readonly Animal[] All =
     [
         new("wolf", "波萬", 71, "紅棕色的小狼，有一條蓬蓬的長尾巴"),

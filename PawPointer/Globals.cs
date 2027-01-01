@@ -9,7 +9,18 @@ public static class Names
 {
     static readonly string tag = Environment.GetEnvironmentVariable("PAWPOINTER_TEST") is { Length: > 0 } t ? "." + t : "";
     public static readonly bool Test = tag != "";
-    public static readonly string Pet = "PawPointer.Pet" + tag, Single = "PawPointer.Single" + tag, Settings = "PawPointer.Settings" + tag, Update = "PawPointer.Update" + tag, Title = "爪爪鼠標設定" + tag;
+    public static readonly string Pet = "PawPointer.Pet" + tag, Single = "PawPointer.Single" + tag, Settings = "PawPointer.Settings" + tag, Update = "PawPointer.Update" + tag, Title = "爪爪鼠標設定" + tag, Story = "Storybook" + tag;
+}
+
+/// 正式版給大家用；測試版(包括自行建置的)只給開發者自己用。兩邊各收各的更新，不會互相換到
+public static class Edition
+{
+#if FORMAL
+    public static readonly bool Formal = true;
+#else
+    public static readonly bool Formal = false;
+#endif
+    public static string Name => Formal ? "正式版" : "測試版";
 }
 
 // 讓舊版執行環境支援 record

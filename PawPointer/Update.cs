@@ -10,7 +10,7 @@ public static class Update
     public const int Latest = 0, Failed = 1, Busy = 2, Done = 3; // 結束代碼
     /// 建置時間(yyyyMMddHHmm，UTC)，越大越新。自己在電腦上建置的為 0，不會自動更新，以免蓋掉
     public static readonly long Build = Meta("Build");
-    public static string Version => typeof(Update).Assembly.GetName().Version.ToString(3) + (Build == 0 ? "（自行建置）" : $"（{Build}）");
+    public static string Version => (Edition.Formal || Build == 0 ? "版本 " : "測試 ") + typeof(Update).Assembly.GetName().Version.ToString(3) + (Build == 0 ? "（自行建置）" : $"（{Build}）");
     static string Me => typeof(Update).Assembly.Location;
     static long Meta(string key) => long.TryParse(Text(key), out long v) ? v : 0;
     public static string? Text(string key) { foreach (var a in typeof(Update).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()) if (a.Key == key) return a.Value; return null; }
@@ -27,7 +27,7 @@ public static class Update
     /// 有新版就下載好，放在 PawPointer.new.exe。傳回是否有新版可換
     public static bool Prepare(long mine, bool test, IEnumerable<string> animals, string fresh)
     {
-        string at = Download.Site + (test ? "download/test/" : "latest/download/");
+        string at = Download.Site + (test ? "download/dev/" : "latest/download/");
         string text; try { text = Download.Text(at + "manifest.txt"); } catch (System.Net.WebException e) when (e.Response is System.Net.HttpWebResponse { StatusCode: System.Net.HttpStatusCode.NotFound }) { return false; } // 還沒有支援自動更新的版本
         var m = Read(text) ?? throw new InvalidDataException(at);
         if (m.Build <= mine) return false;
@@ -55,7 +55,7 @@ public static class Update
         try
         {
             string fresh = Me.Replace(".exe", ".new.exe");
-            if (!Prepare(Build, cfg.Test, cfg.Fresh ? Store.Here() : Store.Here().Union([cfg.Animal.Id]), fresh)) return Latest;
+            if (!Prepare(Build, !Edition.Formal, cfg.Fresh ? Store.Here() : Store.Here().Union([cfg.Animal.Id]), fresh)) return Latest;
             nint pet = Native.FindWindow(Resident.ClassName, null); int state = 0; Process? running = null;
             if (pet != 0)
             {

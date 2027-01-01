@@ -55,6 +55,7 @@ public static class Native
     [DllImport("user32")] public static extern nint GetForegroundWindow();
     [DllImport("user32")] public static extern bool GetWindowRect(nint h, out RECT r);
     [DllImport("user32")] public static extern bool SetForegroundWindow(nint h);
+    [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32")] public static extern uint GetWindowThreadProcessId(nint h, out int process);
     [DllImport("user32", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)] public static extern nint FindWindow(string? cls, string? name);
     [DllImport("user32", EntryPoint = "PostMessageW")] public static extern bool PostMessage(nint h, uint m, nint w, nint l);

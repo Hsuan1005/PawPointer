@@ -2,18 +2,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:p="clr-namespace:PawPointer"
         Title="爪爪鼠標設定" Width="760" Height="780" MinWidth="560" MinHeight="600" WindowStartupLocation="CenterScreen"
         Background="#DCE8E3" Foreground="#1E3432" FontFamily="Microsoft JhengHei UI" FontSize="15" UseLayoutRounding="True">
-  <Window.Resources>
-    <Style x:Key="Pill" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#1E3432"/><Setter Property="Background" Value="#F3F8F5"/>
-      <Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="17" Padding="15,7" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter/></Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#8FB5AB"/></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#E2654A"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#1E4B47"/><Setter Property="Foreground" Value="White"/></Trigger>
-        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
-    </Style>
+  <Window.Resources><ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Styles.xaml"/></ResourceDictionary.MergedDictionaries>
     <Style x:Key="Card" TargetType="RadioButton">
       <Setter Property="Foreground" Value="#1E3432"/><Setter Property="Margin" Value="0,0,14,14"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
@@ -24,19 +14,10 @@
           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1E4B47"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="Btn" TargetType="Button">
-      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#C94F35"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="16,11"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}" BorderThickness="2" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value=".88"/></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#1E3432"/></Trigger>
-        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
-    </Style>
     <Style x:Key="More" TargetType="Button" BasedOn="{StaticResource Btn}"><Setter Property="Background" Value="#DCE8E3"/><Setter Property="Foreground" Value="#1E3432"/><Setter Property="Padding" Value="7,1"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Focusable" Value="False"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="VerticalAlignment" Value="Top"/></Style>
     <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontWeight" Value="Bold"/><Setter Property="Width" Value="48"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
     <Style x:Key="Tick" TargetType="CheckBox"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,0,0,10"/></Style>
-  </Window.Resources>
+  </ResourceDictionary></Window.Resources>
   <Grid Margin="20">
     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
     <DockPanel Margin="6,6,6,0">
@@ -77,7 +58,6 @@
             <CheckBox x:Name="OutlineBox" Content="白色貼紙外框" Style="{StaticResource Tick}" Click="OnOutline"/>
             <CheckBox x:Name="StartupBox" Content="開機自動啟動" Style="{StaticResource Tick}" ToolTip="登入 Windows 後動物會自己出來，不會跳出這個視窗" Click="OnStartup"/>
             <CheckBox x:Name="UpdateBox" Content="自動更新" Style="{StaticResource Tick}" ToolTip="有新版時自動下載並換上，動物會重新出場一次" Click="OnUpdateBox"/>
-            <CheckBox x:Name="TestBox" Content="也收測試版" Style="{StaticResource Tick}" ToolTip="每次修改都會收到，可能還有問題" Click="OnUpdateBox"/>
           </UniformGrid>
           <TextBlock x:Name="StartupHint" TextWrapping="Wrap" FontSize="12.5" Foreground="#4A6662" Margin="2,0,0,6" Visibility="Collapsed" Text="Windows 不允許更改開機自動啟動，可能是電腦管理員限制了。"/>
           <DockPanel Margin="0,4,0,0">

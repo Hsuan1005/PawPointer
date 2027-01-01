@@ -1,8 +1,8 @@
 #requires -Version 7
 <#
 在這台電腦上發布：建置 → 全部檢查 → 用舊版試更新 → 上傳 → 從網站核對。任何一項沒過就停止，不會上傳。
-  ./publish.ps1 測試版          更新 test，給勾了「也收測試版」的電腦
-  ./publish.ps1 正式版          發布 v<版本>，所有開著自動更新的電腦都會換上(測試版也一起更新)
+  ./publish.ps1 測試版          更新 dev，只有開發者自己的測試版會收到
+  ./publish.ps1 正式版          發布 v<版本>，所有開著自動更新的電腦都會換上
   ./publish.ps1 測試版 -試跑    只做到上傳之前
 
 檢查用的那份 PawPointer 放在暫存資料夾，和平常使用的互不相認(見 Globals.cs 的 Names)
@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 $repo = 'Hsuan1005/PawPointer'; $site = "https://github.com/$repo/releases/"
 $root = $PSScriptRoot; $proj = "$root/PawPointer"; $formal = $種類 -eq '正式版'
 $build = [DateTime]::UtcNow.ToString('yyyyMMddHHmm') # 越大越新；沒填的版本不會自動更新
-$tmp = Join-Path ([IO.Path]::GetTempPath()) "PawPointer.Publish\$build-$PID"
+$tmp = Join-Path ([IO.Path]::GetTempPath()) "PawPointer.Publish\$build-$PID"; $kind = "-p:Formal=$("$formal".ToLower())" # 正式版和測試版是不同的程式(見 Globals.cs 的 Edition)
 $version = ([xml](Get-Content "$proj/PawPointer.csproj")).SelectSingleNode('//Version').InnerText; $tag = "v$version"
 
 function Say($t) { Write-Host "`n== $t" -ForegroundColor Cyan }
@@ -54,16 +54,17 @@ function Replace($rel, $files) {
 
 # ---- 檢查 ----
 function Run-Checks($bin) {
-  $all = foreach ($p in 'main', 'wolf', 'dog', 'shiba', 'gray') { $o = "$tmp\$p.png"; $x = Start-Process "$bin\PawPointer.exe" "--check `"$o`" $p" -PassThru; $null = $x.Handle; [pscustomobject]@{ Part = $p; Run = $x; Report = "$o.txt" } }
-  $bad = @(); $pass = 0; $mouse = $false
+  $all = foreach ($p in 'main', 'story', 'wolf', 'dog', 'shiba', 'gray') { $o = "$tmp\$p.png"; $x = Start-Process "$bin\PawPointer.exe" "--check `"$o`" $p" -PassThru; $null = $x.Handle; [pscustomobject]@{ Part = $p; Run = $x; Report = "$o.txt" } }
+  $bad = @(); $pass = 0; $mouse = $false; $right = $false
   foreach ($c in $all) {
     if (-not $c.Run.WaitForExit(600000)) { $c.Run.Kill(); $bad += "$($c.Part) 超過 10 分鐘"; continue }
     if (-not (Test-Path $c.Report)) { $bad += "$($c.Part) 沒有產生報告"; continue }
     $t = @(Get-Content $c.Report -Encoding utf8); $pass += @($t -like 'PASS*').Count; $fail = @($t -like 'FAIL*'); $bad += $fail
     if ($c.Run.ExitCode -and -not $fail) { $bad += "$($c.Part) 結束代碼 $($c.Run.ExitCode)" }
-    $mouse = $mouse -or @($t -like 'PASS 收得到真實滑鼠事件*').Count; $t -like 'INFO*' | Write-Host
+    $mouse = $mouse -or @($t -like 'PASS 收得到真實滑鼠事件*').Count; $right = $right -or $t -contains "INFO 版別：$種類"; $t -like 'INFO*' | Write-Host
   }
   if (-not $mouse -and -not ($bad -like '*真實滑鼠事件*')) { $bad += '沒有檢查到真實滑鼠事件' }
+  if (-not $right) { $bad += "建置出來的不是$種類" }
   if ($bad) { throw "檢查沒過：`n  $($bad -join "`n  ")" }
   Write-Host "$pass 項全部通過，包含真實滑鼠事件"
 }
@@ -73,12 +74,12 @@ function Mine($exe) { @(Get-CimInstance Win32_Process -Filter "Name='PawPointer.
 function Stop-Mine { Mine "$tmp\" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
 
 # 在乾淨的資料夾放一份「舊版」，讓它下載動物、更新自己、重新啟動。$from 空白 = 真的從網站
-function Try-Update($name, $from, [bool]$test) {
+function Try-Update($name, $from) {
   $dir = "$tmp\$name"; $exe = "$dir\PawPointer.exe"; $made = "$tmp\$name-build\"; New-Item -ItemType Directory -Force "$dir\animals" | Out-Null
-  $more = @(if ($from) { "-p:Site=$from" }); $o = dotnet build $proj -c Release -p:Build=1 "-p:OutDir=$made" @more 2>&1; if ($LASTEXITCODE) { $o | Write-Host; throw '舊版建置失敗' }
+  $more = @(if ($from) { "-p:Site=$from" }); $o = dotnet build $proj -c Release -p:Build=1 $kind "-p:OutDir=$made" @more 2>&1; if ($LASTEXITCODE) { $o | Write-Host; throw '舊版建置失敗' }
   Copy-Item "$made\PawPointer.exe", "$made\PawPointer.exe.config" $dir; if ((Hash $exe) -eq $want) { throw '舊版和新版相同，測不出來' }
   if (-not $from) { Copy-Item "$bin\animals\dog-*.sprites" "$dir\animals" } # 圖檔上傳時已核對過，不必再下載一次
-  [IO.File]::WriteAllText("$dir\settings.json", "{`"Animal`":`"dog`",`"Size`":90,`"Marker`":0,`"Outline`":true,`"Free`":false,`"Update`":false,`"Test`":$("$test".ToLower())}")
+  [IO.File]::WriteAllText("$dir\settings.json", "{`"Animal`":`"dog`",`"Size`":90,`"Marker`":0,`"Outline`":true,`"Free`":false,`"Update`":false}")
   function Pet { (Mine $exe | Where-Object { $_.CommandLine -match '--tray' }).ProcessId }
   function Update { $p = Start-Process $exe '--update now' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(180000)) { $p.Kill(); throw '更新太久' }; $p.ExitCode }
   try {
@@ -123,7 +124,7 @@ try {
 
   Say '建置'
   New-Item -ItemType Directory -Force $tmp | Out-Null; $bin = "$tmp\app"
-  dotnet build $proj -c Release "-p:Build=$build" "-p:OutDir=$bin\" | Select-Object -Last 5 | Write-Host; if ($LASTEXITCODE) { throw '建置失敗' }
+  dotnet build $proj -c Release "-p:Build=$build" $kind "-p:OutDir=$bin\" | Select-Object -Last 5 | Write-Host; if ($LASTEXITCODE) { throw '建置失敗' }
   $exe = "$tmp\PawPointer.exe"; Copy-Item "$bin\PawPointer.exe" $exe; $want = Hash $exe
   [IO.File]::WriteAllText("$tmp\manifest.txt", ((@("build $build", "exe $want") + (Get-Content "$proj/obj/animals.txt")) -join "`n") + "`n")
 
@@ -131,16 +132,18 @@ try {
   $env:PAWPOINTER_TEST = "publish$PID"; Run-Checks $bin
 
   Say '用舊版實際更新一次(本機)'
-  $web = "$tmp\web"; foreach ($d in 'download\test', 'latest\download') { New-Item -ItemType Directory -Force "$web\$d" | Out-Null; Copy-Item $exe, "$tmp\manifest.txt" "$web\$d" }
+  $web = "$tmp\web"; foreach ($d in 'download\dev', 'latest\download') { New-Item -ItemType Directory -Force "$web\$d" | Out-Null; Copy-Item $exe, "$tmp\manifest.txt" "$web\$d" }
   Copy-Item "$bin\animals" "$web\download\animals" -Recurse
-  Try-Update 'try' ([Uri]"$web\").AbsoluteUri (-not $formal)
+  Try-Update 'try' ([Uri]"$web\").AbsoluteUri
   if ((Hash $exe) -ne $want -or (Hash "$bin\PawPointer.exe") -ne $want) { throw '檢查過的程式和要上傳的不同' }
 
   if ($試跑) { Say '試跑完成，沒有上傳任何東西'; $done = $true; return }
 
   Say '上傳'
   $animals = Find-Release 'animals'; if (-not $animals) { throw '找不到 animals 發布頁' }
-  $test = Find-Release 'test'; if (-not $test) { throw '找不到 test 發布頁' }
+  $page = if ($formal) { 'test' } else { 'dev' } # test：1.7.0 以前勾了「也收測試版」的電腦還在看這裡，所以放正式版，讓他們換回來
+  $test = Find-Release $page; if (-not $test -and $formal) { throw '找不到 test 發布頁' }
+  if (-not $test) { $test = Api POST '/releases' @{ tag_name = $page; target_commitish = (Repo rev-parse origin/main); name = '開發測試用'; body = '開發者自己測試用的版本，可能有問題。請下載最新的正式版。'; prerelease = $true } }
   $have = (Assets $animals).name; $new = @(Get-ChildItem "$bin\animals\*.sprites" | Where-Object { $have -notcontains $_.Name })
   foreach ($f in $new) { Send $animals $f.FullName $f.Name | Out-Null }; Write-Host "動物圖檔：新上傳 $($new.Count) 個，其餘已經在"
   if ($formal) {
@@ -152,9 +155,9 @@ try {
   Replace $test @($exe, "$tmp\manifest.txt")
 
   Say '從網站核對'
-  Confirm-Site 'download/test'; if ($formal) { Confirm-Site 'latest/download' }
-  Try-Update 'real' '' (-not $formal)
-  Say "$種類 $version（$build）發布完成：$site$(if ($formal) { "tag/$tag" } else { 'tag/test' })"; $done = $true
+  Confirm-Site "download/$page"; if ($formal) { Confirm-Site 'latest/download' }
+  Try-Update 'real' ''
+  Say "$種類 $version（$build）發布完成：$site$(if ($formal) { "tag/$tag" } else { 'tag/dev' })"; $done = $true
 }
 catch { Write-Host "`n停止：$($_.Exception.Message)" -ForegroundColor Red; Write-Host "報告和截圖：$tmp"; exit 1 }
 finally {

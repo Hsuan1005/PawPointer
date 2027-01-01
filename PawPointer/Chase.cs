@@ -18,6 +18,7 @@ public partial class Brain
     /// 跟著鼠標時：每次停下來最多玩一次(追尾巴或其他小動作)，有時站著就玩，有時坐一陣子才起來玩
     void Bored()
     {
+        if (Rested >= 0) { idle = Rested; return; }
         if (idle < .5) { plan = -1; want = false; return; }
         if (!Chases && !Tricks || chasing || want || near || Acting) return;
         if (plan < 0) { double p = dice.NextDouble(); plan = p < (Tricks ? .45 : .3) ? Between(2, 4) : p < (Tricks ? .85 : .65) ? Between(8, 12) : 1e9; }

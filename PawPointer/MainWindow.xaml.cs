@@ -26,8 +26,9 @@ public unsafe class PetView : FrameworkElement
         using var s = typeof(PetView).Assembly.GetManifestResourceStream(a.Id + ".png")!;
         return BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
     }
-    WriteableBitmap? bmp;
-    public void Show(Pose p) { pose = p; InvalidateVisual(); }
+    public Sprites? Art => art?.Art;
+    WriteableBitmap? bmp; bool right;
+    public void Show(Pose p, bool faceRight = false) { pose = p; right = faceRight; InvalidateVisual(); }
     protected override void OnRender(DrawingContext dc)
     {
         double side = Math.Min(ActualWidth, ActualHeight), k = VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -36,7 +37,7 @@ public unsafe class PetView : FrameworkElement
         if (n <= 0 || art == null) return;
         if (bmp?.PixelWidth != n) bmp = new WriteableBitmap(n, n, 96, 96, PixelFormats.Pbgra32, null);
         bmp.Lock();
-        art.Draw((uint*)bmp.BackBuffer, n, pose, Outline);
+        art.Draw((uint*)bmp.BackBuffer, n, pose, Outline, right);
         bmp.AddDirtyRect(new Int32Rect(0, 0, n, n));
         bmp.Unlock();
         dc.DrawImage(bmp, new Rect((ActualWidth - side) / 2, (ActualHeight - side) / 2, side, side));
@@ -105,7 +106,7 @@ public partial class MainWindow : Window
             Markers.Children.Add(r);
         }
         look = cfg.Fresh ? null : cfg.Animal; pet = look != null && Store.Has(look) ? look : null;
-        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; UpdateBox.IsChecked = cfg.Update; TestBox.IsChecked = cfg.Test; UpdateHint.Text = "版本 " + Update.Version; ShowStartup(true);
+        SizeBar.Value = cfg.Size; OutlineBox.IsChecked = cfg.Outline; UpdateBox.IsChecked = cfg.Update; UpdateHint.Text = Update.Version; ShowStartup(true);
         anim.Tick += (_, _) => Animate();
         // 視窗不在最前面時停止預覽動畫，省電
         Activated += (_, _) => { anim.Start(); ShowStartup(true); }; // 可能剛在工作管理員裡改過
@@ -178,7 +179,7 @@ public partial class MainWindow : Window
         Bring.Content = has ? "請牠陪我" : wait ? "再試一次" : $"接牠來（{look.MB} MB）";
     }
 
-    void OnUpdateBox(object s, RoutedEventArgs e) { cfg.Update = UpdateBox.IsChecked == true; cfg.Test = TestBox.IsChecked == true; Changed(); }
+    void OnUpdateBox(object s, RoutedEventArgs e) { cfg.Update = UpdateBox.IsChecked == true; Changed(); }
     // 有新版時，更新程序會關掉這個視窗，換好後再打開
     void OnCheckNow(object s, RoutedEventArgs e)
     {
@@ -189,7 +190,7 @@ public partial class MainWindow : Window
     void ShowCheck()
     {
         if (checking is not { HasExited: true }) return;
-        UpdateHint.Text = checking.ExitCode switch { Update.Latest => "已經是最新版", Update.Failed => "更新不了，請檢查網路。", Update.Busy => "正在更新中，請稍等。", _ => "已換上新版，重新打開程式後生效。" } + "\n版本 " + Update.Version;
+        UpdateHint.Text = checking.ExitCode switch { Update.Latest => "已經是最新版", Update.Failed => "更新不了，請檢查網路。", Update.Busy => "正在更新中，請稍等。", _ => "已換上新版，重新打開程式後生效。" } + "\n" + Update.Version;
         checking.Dispose(); checking = null;
     }
 

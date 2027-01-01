@@ -42,7 +42,7 @@ public partial class Brain
         else if (!free) Stay(1);
         if (!free) { free = true; down = drag = hurry = false; idle = 0; aside = double.NaN; }
         double shake = double.IsNaN(lastMx) ? 0 : mx - lastMx; lastMx = mx; lastMy = my;
-        idle += dt; after += dt; lastSize = size; Glow(dt); Tumble(dt); Slap(dt);
+        idle = Rested >= 0 ? Rested : idle + dt; after += dt; lastSize = size; Glow(dt); Tumble(dt); Slap(dt);
         if (near || trick == Trick.Bite) ending = true; if (near) { near = false; trick = Trick.None; } // 自由走動時不咬鼠標
         Perform(dt, pressed || Held || lift > 0 || slap >= 0 || roll > 0 || spell > 0, pressed || slap >= 0);
         Chase(dt, pressed || Held || lift > 0 || slap >= 0 || roll > 0 || spell > 0, pressed || slap >= 0);
@@ -54,7 +54,7 @@ public partial class Brain
         if (Held || lift > 0) Lift(dt, mx, size);
         else if (spell == 0 && curl == 0 && roll <= 0 && slap < 0 && !pressed && !want && !Acting)
         {
-            if (double.IsNaN(goalX) && (wait -= dt) <= 0) Choose(size, left, top, right, bottom);
+            if (double.IsNaN(goalX) && !(Rested >= 0) && (wait -= dt) <= 0) Choose(size, left, top, right, bottom);
             if (!double.IsNaN(goalX)) { idle = 0; if (lie <= 0 && low <= 0) turned = Stroll(dt, size, left, top, right, bottom); } // 坐著或睡著時先站起來再走
         }
         if (!Held && !Acting && !double.IsNaN(face) && spell == 0 && lie <= 0)

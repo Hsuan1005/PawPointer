@@ -14,18 +14,19 @@
 | 「上傳」 | `git fetch` 確認沒有落後 → 提交 → `pwsh ./publish.ps1 測試版` → 成功後 `git push origin main` |
 | 「發布正式版」 | 加大 `PawPointer.csproj` 的 `Version` → 把 `RELEASE.md` 改成這一版的說明 → 提交 → `pwsh ./publish.ps1 正式版 -試跑` → 通過後 push → `pwsh ./publish.ps1 正式版` |
 
-- 測試版會送到勾了「也收測試版」的電腦；正式版會送到**所有**開著自動更新的電腦。
+- 測試版只給使用者自己修改和測試，正式版收不到；正式版會送到**所有**開著自動更新的電腦。
+- 只給測試版的功能(例如 Storybook)用 `Edition.Formal` 擋住，要不要放進正式版由使用者決定。
 - `publish.ps1` 約需 3 分鐘，在背景執行。任何一項沒過就會停止，這時不要改用別的方法硬傳，先告訴使用者原因。
 - 開始前先看 `git status`。有不是自己改的內容時先告訴使用者，不要蓋掉。
 - 專案要不要改成私人、要不要改名，由使用者決定，不要主動去改。
 
 ## 檢查
 
-五個部分同時跑，約一分半鐘；報告是 `<報告>.png.txt`，`FAIL` 開頭的就是沒過：
+六個部分同時跑，約一分半鐘；報告是 `<報告>.png.txt`，`FAIL` 開頭的就是沒過：
 
 ```powershell
 $env:PAWPOINTER_TEST = 'check'
-foreach ($p in 'main','wolf','dog','shiba','gray') { Start-Process PawPointer/bin/Release/net48/PawPointer.exe "--check <暫存資料夾>\$p.png $p" }
+foreach ($p in 'main','story','wolf','dog','shiba','gray') { Start-Process PawPointer/bin/Release/net48/PawPointer.exe "--check <暫存資料夾>\$p.png $p" }
 ```
 
 設定 `PAWPOINTER_TEST` 後，檢查用的那份會換一組視窗名稱，不碰系統鼠標，和平常使用的互不相認(見 `Globals.cs` 的 `Names`)。改到畫面時，也要打開截圖親眼看過。
@@ -42,7 +43,8 @@ foreach ($p in 'main','wolf','dog','shiba','gray') { Start-Process PawPointer/bi
 已安裝的程式靠這些更新自己，改了就會讓他們更新不了：
 
 - `animals`：動物圖檔，檔名是 `<代號>-<雜湊值前 8 碼>.sprites`，只加不刪。
-- `test`：測試版的 `PawPointer.exe` 和 `manifest.txt`。
+- `dev`：測試版的 `PawPointer.exe` 和 `manifest.txt`。
+- `test`：**不可以放測試版**。1.7.0 以前勾了「也收測試版」的電腦還在看這裡，發布正式版時放同一份正式版。
 - `v<版本>`：正式版，另附 `PawPointer-full.zip`，並設為最新版。
 - `manifest.txt`：第一行 `build <yyyyMMddHHmm，UTC>`、第二行 `exe <SHA-256>`，之後每行 `<代號> <SHA-256>`。每行只能有兩欄。
 - 動物的代號(`wolf`、`dog`、`shiba`、`gray`)不要改，改了玩家就得重新下載。

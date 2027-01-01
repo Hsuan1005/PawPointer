@@ -14,6 +14,7 @@ public static class Program
         {
             case "--watch": Watch(int.Parse(args[1])); return;
             case "--settings": ShowSettings(); return;
+            case "--story": if (!Edition.Formal) ShowStory(); return;
             case "--fetch": Environment.ExitCode = Download.Fetch(args[1]); return;
             case "--update": Environment.ExitCode = Update.Run(args.Length > 1); return;
             case "--thumbs": Thumbs(args[1]); return;
@@ -45,8 +46,9 @@ public static class Program
         SystemCursor.Restore();
     }
 
-    // WPF 只在這兩個方法裡用到；不內嵌才能確保常駐程式不會載入它
+    // WPF 只在這幾個方法裡用到；不內嵌才能確保常駐程式不會載入它
     [MethodImpl(MethodImplOptions.NoInlining)] static void ShowSettings() => MainWindow.Open();
+    [MethodImpl(MethodImplOptions.NoInlining)] static void ShowStory() => StoryWindow.Open();
     [MethodImpl(MethodImplOptions.NoInlining)] static void RunCheck(string f, string part) => Environment.ExitCode = Check.Run(f, part);
 
     /// 開發用：把每個動作依時間順序畫成一排，另存圖示底圖

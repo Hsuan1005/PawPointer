@@ -16,6 +16,8 @@ public partial class Brain
     // 噴嚏的節奏：(第幾格, 停多久)。吸一口、再吸一口，停住，然後猛然打出來
     static readonly (int F, double S)[] achoo = [(0, .08), (1, .08), (2, .09), (3, .13), (2, .11), (3, .08), (4, .09), (5, .32), (6, .035), (7, .035), (8, .28), (9, .06), (10, .06), (11, .06), (12, .06), (13, .07)];
 
+    /// Storybook 用：固定當作閒置了幾秒，也不會自己找事做；NaN = 平常
+    public double Rested = double.NaN;
     /// 馬上想做某個動作(檢查與預覽用)
     public void Play(Trick t) { want = true; wish = t; }
 
