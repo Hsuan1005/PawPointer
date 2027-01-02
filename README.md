@@ -75,6 +75,17 @@ pwsh ./publish.ps1 正式版
 - **測試版**：放到 `dev` 發布頁，開發者自己用，只有測試版會收到。正式版收不到。
 - **正式版**：先把 `PawPointer.csproj` 的 `Version` 加大、改好 `RELEASE.md` 的說明，並推到 `main`。所有開著自動更新的電腦都會換上。`test` 發布頁也會放同一份，讓 1.7.0 以前勾過「也收測試版」的電腦換回正式版。
 
+## Mac 試作版
+
+還在測試，沒有發布。只有波萬，鼠標維持 Mac 原本的箭頭。在 Windows 上就能打包，需要 .NET SDK 9 和 Python，第一次會下載微軟的 Mac 執行環境：
+
+```
+cd Mac
+python pack.py
+```
+
+完成後 `Mac/dist/` 有 M 系列和 Intel 兩個 zip，需要 macOS 11 以上。動作、畫圖、讀圖檔直接引用 `PawPointer/` 的程式，`Mac/` 只有視窗、選單列和讀取滑鼠的部分。
+
 ## 重新產生動作圖
 
 一般建置不需要這一步，動作圖已經附在 `PawPointer/animals/`。要修改動作時才需要 Node.js、Python（含 Pillow）、Git Bash 和 Microsoft Edge：
@@ -106,5 +117,6 @@ cp dist/wolf.sprites ../PawPointer/animals/
 ## 資料夾
 
 - `PawPointer/`：程式本體（C#、.NET Framework 4.8）
+- `Mac/`：Mac 試作版的外殼與打包程式（.NET 8）
 - `Wolf3D/`：動物的 3D 模型、公版動作，以及拍成動作圖的工具
 - `publish.ps1`：檢查並發布測試版或正式版

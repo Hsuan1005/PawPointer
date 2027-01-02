@@ -38,6 +38,12 @@ foreach ($p in 'main','story','wolf','dog','shiba','gray') { Start-Process PawPo
 - 放進 `dist` 時如果 `PawPointer.exe` 正在執行，先改名成 `PawPointer.old<數字>.exe` 再放新的，新版啟動時會自己清掉。`dist/PawPointer.7z` 是使用者的檔案，不要刪。
 - 自己建置的版本 `Build` 是 0，不會自動更新，這是故意的。
 
+## Mac 試作版
+
+- `Mac/` 引用 `PawPointer/` 的 `Brain`、`Gfx`、`Sprites` 等檔案(清單在 `PawPointerMac.csproj`)，這些檔案不可以用到 Windows 專用的功能。改過它們就跑一次 `cd Mac && python pack.py`，會檢查動作並打包到 `Mac/dist/`。
+- 這台電腦不能執行 Mac 程式，要請使用者的朋友測試。沒有實際測過之前，不要說 Mac 版可以用。
+- 還沒有發布方式，不要放進 `dev`、`test` 或正式版的發布頁。
+
 ## 發布的格式不可以隨便改
 
 已安裝的程式靠這些更新自己，改了就會讓他們更新不了：

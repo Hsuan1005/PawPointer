@@ -4,6 +4,7 @@ obj/
 node_modules/
 PawPointer/dist/
 Wolf3D/dist/
+Mac/dist/
 Wolf3D/tmp/
 
 # 開發時的截圖與報告

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mac 試作版。動作、畫圖、讀圖檔直接引用 ../PawPointer 的同一份程式，這裡只有 Mac 專用的外殼。打包用 pack.py -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>PawPointer</AssemblyName>
+    <RootNamespace>PawPointer</RootNamespace>
+    <LangVersion>13</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.1.0</Version>
+    <DebugType>none</DebugType>
+    <!-- 省記憶體：不載入語系資料，不開背景回收執行緒 -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+  </PropertyGroup>
+  <ItemGroup>
+    <Shared Include="Animal;Brain;Chase;Dizzy;Gfx;Globals;PetArt;Roam;Sprites;Store;Tricks" />
+    <Compile Include="@(Shared->'../PawPointer/%(Identity).cs')" LinkBase="Shared" />
+    <EmbeddedResource Include="obj/animals.txt" LogicalName="animals.txt" />
+  </ItemGroup>
+  <!-- 試作版只有波萬；圖檔名稱帶有雜湊值，和 Windows 版相同 -->
+  <Target Name="ListAnimals" BeforeTargets="PrepareForBuild">
+    <GetFileHash Files="../PawPointer/animals/wolf.sprites" Algorithm="SHA256" HashEncoding="hex"><Output TaskParameter="Hash" PropertyName="WolfHash" /></GetFileHash>
+    <WriteLinesToFile File="obj/animals.txt" Lines="wolf $(WolfHash.ToLowerInvariant())" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>
