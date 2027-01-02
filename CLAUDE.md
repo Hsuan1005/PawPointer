@@ -42,7 +42,7 @@ foreach ($p in 'main','story','wolf','dog','shiba','gray') { Start-Process PawPo
 
 - `Mac/` 引用 `PawPointer/` 的 `Brain`、`Gfx`、`Sprites` 等檔案(清單在 `PawPointerMac.csproj`)，這些檔案不可以用到 Windows 專用的功能。改過它們就跑一次 `cd Mac && python pack.py`，會檢查動作並打包到 `Mac/dist/`。
 - 這台電腦不能執行 Mac 程式，要請使用者的朋友測試。沒有實際測過之前，不要說 Mac 版可以用。
-- 還沒有發布方式，不要放進 `dev`、`test` 或正式版的發布頁。
+- 兩個 zip 放在單獨的 `mac` 發布頁(標成測試用，不設為最新版)，檔名是 `PawPointer-Mac-M.zip` 和 `PawPointer-Mac-Intel.zip`。`M系列` 在 GitHub 上要改成英文檔名。使用者說要更新 Mac 版時才上傳，不要放進 `dev`、`test` 或正式版的發布頁。
 
 ## 發布的格式不可以隨便改
 

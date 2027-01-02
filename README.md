@@ -77,7 +77,7 @@ pwsh ./publish.ps1 正式版
 
 ## Mac 試作版
 
-還在測試，沒有發布。只有波萬，鼠標維持 Mac 原本的箭頭。在 Windows 上就能打包，需要 .NET SDK 9 和 Python，第一次會下載微軟的 Mac 執行環境：
+還在測試，還沒有在真的 Mac 上執行過，可以從 [Mac 試作版](https://github.com/Hsuan1005/PawPointer/releases/tag/mac)下載。只有波萬，鼠標維持 Mac 原本的箭頭。在 Windows 上就能打包，需要 .NET SDK 9 和 Python，第一次會下載微軟的 Mac 執行環境：
 
 ```
 cd Mac
